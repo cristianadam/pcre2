@@ -41,6 +41,728 @@ POSSIBILITY OF SUCH DAMAGE.
 
 #include "pcre2_compile.h"
 
+/* The compiler uses single-object pointers for the compile-time state and
+bounded, bidirectional views for the pattern and bytecode cursors.  Keep the
+annotations local to this translation unit so the public ABI and stock builds
+are unchanged. */
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+#  define COMPILE_NONNULL _Nonnull
+#else
+#  define COMPILE_NONNULL
+#endif
+
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+extern const uint8_t PRIV(OP_lengths)[173];
+extern const uint8_t PRIV(default_tables)[TABLES_LENGTH];
+extern const uint32_t PRIV(callout_start_delims)[9];
+extern const uint32_t PRIV(callout_end_delims)[9];
+extern const ucp_type_table PRIV(utt)[518];
+extern const char PRIV(utt_names)[3836];
+extern const uint32_t PRIV(hspace_list)[20];
+extern const uint32_t PRIV(vspace_list)[8];
+extern const ucd_record PRIV(ucd_records)[1563];
+extern const uint16_t PRIV(ucd_stage1)[8704];
+extern const uint16_t PRIV(ucd_stage2)[40192];
+extern const uint32_t PRIV(ucd_script_sets)[476];
+extern const uint32_t PRIV(ucd_boolprop_sets)[382];
+extern const uint32_t PRIV(ucd_caseless_sets)[118];
+extern const uint32_t PRIV(ucd_nocase_ranges)[84];
+extern const uint32_t PRIV(ucp_gentype)[30];
+typedef uint32_t * COMPILE_NONNULL COMPILE_U32_VIEW __bidi_indexable;
+typedef uint32_t * PCRE2_NULLABLE COMPILE_U32_NULL_VIEW __bidi_indexable;
+typedef const uint32_t * COMPILE_NONNULL COMPILE_CONST_U32_VIEW __bidi_indexable;
+typedef PCRE2_UCHAR * COMPILE_NONNULL COMPILE_CODE_VIEW __bidi_indexable;
+typedef PCRE2_UCHAR * PCRE2_NULLABLE COMPILE_CODE_NULL_VIEW __bidi_indexable;
+typedef const PCRE2_UCHAR * COMPILE_NONNULL COMPILE_CONST_CODE_VIEW __bidi_indexable;
+typedef PCRE2_SPTR COMPILE_NONNULL COMPILE_SPTR_VIEW __bidi_indexable;
+typedef PCRE2_SPTR PCRE2_NULLABLE COMPILE_SPTR_NULL_VIEW __bidi_indexable;
+typedef uint8_t * COMPILE_NONNULL COMPILE_U8_VIEW __bidi_indexable;
+typedef uint8_t * PCRE2_NULLABLE COMPILE_U8_NULL_VIEW __bidi_indexable;
+typedef const uint8_t * COMPILE_NONNULL COMPILE_CONST_U8_VIEW __bidi_indexable;
+typedef const uint8_t *COMPILE_CONST_U8_SINGLE __single;
+typedef const ucp_type_table * COMPILE_NONNULL COMPILE_CONST_UCP_VIEW __bidi_indexable;
+typedef named_group * COMPILE_NONNULL COMPILE_NAMED_GROUP_VIEW __bidi_indexable;
+typedef named_group * PCRE2_NULLABLE COMPILE_NAMED_GROUP_NULL_VIEW __bidi_indexable;
+typedef named_group * PCRE2_NULLABLE COMPILE_NAMED_GROUP_NULL_SINGLE __single;
+typedef recurse_arguments * PCRE2_NULLABLE COMPILE_RECURSE_NULL_SINGLE __single;
+typedef uint16_t * COMPILE_NONNULL COMPILE_U16_VIEW __bidi_indexable;
+typedef uint32_t *COMPILE_U32_SINGLE __single;
+typedef uint32_t * PCRE2_NULLABLE COMPILE_U32_NULL_SINGLE __single;
+typedef PCRE2_UCHAR *COMPILE_CODE_SINGLE __single;
+typedef PCRE2_SPTR COMPILE_SPTR_SINGLE __single;
+typedef pcre2_code *COMPILE_PCRE_CODE_SINGLE __single;
+typedef pcre2_code * PCRE2_NULLABLE COMPILE_PCRE_CODE_NULL_SINGLE __single;
+typedef uint8_t *COMPILE_UNSAFE_U8 __unsafe_indexable;
+typedef PCRE2_SIZE *COMPILE_UNSAFE_SIZE __unsafe_indexable;
+typedef PCRE2_SPTR COMPILE_UNSAFE_SPTR __unsafe_indexable;
+typedef uint32_t *COMPILE_UNSAFE_U32 __unsafe_indexable;
+typedef PCRE2_UCHAR *COMPILE_UNSAFE_CODE __unsafe_indexable;
+typedef const char *COMPILE_UNSAFE_C8 __unsafe_indexable;
+typedef named_group *COMPILE_UNSAFE_NG __unsafe_indexable;
+typedef recurse_arguments *COMPILE_UNSAFE_RECURSE __unsafe_indexable;
+typedef uint16_t *COMPILE_UNSAFE_U16 __unsafe_indexable;
+typedef ucp_type_table *COMPILE_UNSAFE_UCP __unsafe_indexable;
+#  define COMPILE_UNSAFE __unsafe
+#else
+typedef uint32_t *COMPILE_U32_VIEW;
+typedef uint32_t *COMPILE_U32_NULL_VIEW;
+typedef const uint32_t *COMPILE_CONST_U32_VIEW;
+typedef PCRE2_UCHAR *COMPILE_CODE_VIEW;
+typedef PCRE2_UCHAR *COMPILE_CODE_NULL_VIEW;
+typedef const PCRE2_UCHAR *COMPILE_CONST_CODE_VIEW;
+typedef PCRE2_SPTR COMPILE_SPTR_VIEW;
+typedef PCRE2_SPTR COMPILE_SPTR_NULL_VIEW;
+typedef uint8_t *COMPILE_U8_VIEW;
+typedef uint8_t *COMPILE_U8_NULL_VIEW;
+typedef const uint8_t *COMPILE_CONST_U8_VIEW;
+typedef const uint8_t *COMPILE_CONST_U8_SINGLE;
+typedef const ucp_type_table *COMPILE_CONST_UCP_VIEW;
+typedef named_group *COMPILE_NAMED_GROUP_VIEW;
+typedef named_group *COMPILE_NAMED_GROUP_NULL_VIEW;
+typedef named_group *COMPILE_NAMED_GROUP_NULL_SINGLE;
+typedef recurse_arguments *COMPILE_RECURSE_NULL_SINGLE;
+typedef uint16_t *COMPILE_U16_VIEW;
+typedef uint32_t *COMPILE_U32_SINGLE;
+typedef uint32_t *COMPILE_U32_NULL_SINGLE;
+typedef PCRE2_UCHAR *COMPILE_CODE_SINGLE;
+typedef PCRE2_SPTR COMPILE_SPTR_SINGLE;
+typedef pcre2_code *COMPILE_PCRE_CODE_SINGLE;
+typedef pcre2_code *COMPILE_PCRE_CODE_NULL_SINGLE;
+typedef uint8_t *COMPILE_UNSAFE_U8;
+typedef PCRE2_SIZE *COMPILE_UNSAFE_SIZE;
+typedef PCRE2_SPTR COMPILE_UNSAFE_SPTR;
+typedef uint32_t *COMPILE_UNSAFE_U32;
+typedef PCRE2_UCHAR *COMPILE_UNSAFE_CODE;
+typedef const char *COMPILE_UNSAFE_C8;
+typedef named_group *COMPILE_UNSAFE_NG;
+typedef recurse_arguments *COMPILE_UNSAFE_RECURSE;
+typedef uint16_t *COMPILE_UNSAFE_U16;
+typedef ucp_type_table *COMPILE_UNSAFE_UCP;
+#  define COMPILE_UNSAFE
+#endif
+
+/* Forge a view only at the boundary where the allocation and its extent are
+known.  The rest of the compiler works with checked views. */
+COMPILE_UNSAFE static COMPILE_U32_VIEW
+compile_u32_view(uint32_t *p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(uint32_t *, p, count * sizeof(*p));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_U32_NULL_VIEW
+compile_u32_null_view(uint32_t * PCRE2_NULLABLE p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(uint32_t *, p, count * sizeof(*p));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_U32_NULL_SINGLE
+compile_u32_from_void(void * PCRE2_NULLABLE p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(uint32_t *, p);
+#else
+  return (uint32_t *)p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_CONST_U32_VIEW
+compile_const_u32_view(const uint32_t *p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(const uint32_t *, p, count * sizeof(*p));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_CODE_VIEW
+compile_code_view(PCRE2_UCHAR *p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_UCHAR *, p, count * sizeof(*p));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_CODE_NULL_VIEW
+compile_code_null_view(PCRE2_UCHAR * PCRE2_NULLABLE p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_UCHAR *, p, count * sizeof(*p));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_CONST_CODE_VIEW
+compile_const_code_view(const PCRE2_UCHAR *p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(const PCRE2_UCHAR *, p, count * sizeof(*p));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_SPTR_VIEW
+compile_sptr_view(PCRE2_SPTR p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, p, count * sizeof(*p));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_SPTR_VIEW
+compile_pattern_view(PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, p, count * sizeof(*p));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_SPTR_NULL_VIEW
+compile_sptr_null_view(PCRE2_SPTR PCRE2_NULLABLE p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, p, count * sizeof(*p));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_SPTR_VIEW
+compile_sptr_view_to(PCRE2_SPTR p, PCRE2_SPTR end)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  COMPILE_UNSAFE_SPTR a = (COMPILE_UNSAFE_SPTR)p;
+  COMPILE_UNSAFE_SPTR b = (COMPILE_UNSAFE_SPTR)end;
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, p, (size_t)(b - a) * sizeof(*p));
+#else
+  (void)end;
+  return p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_U32_VIEW
+compile_u32_view_to(uint32_t *p, uint32_t *end)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  COMPILE_UNSAFE_U32 a = (COMPILE_UNSAFE_U32)p;
+  COMPILE_UNSAFE_U32 b = (COMPILE_UNSAFE_U32)end;
+  return __unsafe_forge_bidi_indexable(uint32_t *, p, (size_t)(b - a) * sizeof(*p));
+#else
+  (void)end;
+  return p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_CODE_VIEW
+compile_code_view_from_void(void *p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_UCHAR *, p, count * sizeof(PCRE2_UCHAR));
+#else
+  (void)count;
+  return (COMPILE_CODE_VIEW)p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_CODE_VIEW
+compile_code_view_to(PCRE2_UCHAR *p, PCRE2_UCHAR *end)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  COMPILE_UNSAFE_CODE a = (COMPILE_UNSAFE_CODE)p;
+  COMPILE_UNSAFE_CODE b = (COMPILE_UNSAFE_CODE)end;
+  return __unsafe_forge_bidi_indexable(PCRE2_UCHAR *, p, (size_t)(b - a) * sizeof(*p));
+#else
+  (void)end;
+  return p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_CODE_VIEW
+compile_code_view_cb(PCRE2_UCHAR *p, const compile_block *cb)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  COMPILE_UNSAFE_CODE q = (COMPILE_UNSAFE_CODE)p;
+  COMPILE_UNSAFE_CODE workspace = (COMPILE_UNSAFE_CODE)cb->start_workspace;
+  COMPILE_UNSAFE_CODE base = workspace;
+  size_t size = cb->workspace_size;
+  if (cb->start_code != cb->start_workspace)
+  {
+    base = (COMPILE_UNSAFE_CODE)cb->start_code;
+    size = (size_t)((COMPILE_UNSAFE_CODE)cb->end_code - base);
+  }
+  size_t offset = (size_t)(q - base);
+  return __unsafe_forge_bidi_indexable(PCRE2_UCHAR *, base, size * sizeof(*q)) + offset;
+#else
+  (void)cb;
+  return p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_U32_VIEW
+compile_u32_view_cb(uint32_t *p, const compile_block *cb)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  COMPILE_UNSAFE_U32 q = (COMPILE_UNSAFE_U32)p;
+  COMPILE_UNSAFE_U32 base = (COMPILE_UNSAFE_U32)cb->parsed_pattern;
+  COMPILE_UNSAFE_U32 end = (COMPILE_UNSAFE_U32)cb->parsed_pattern_end;
+  size_t offset = (size_t)(q - base);
+  return __unsafe_forge_bidi_indexable(uint32_t *, base,
+                                       (size_t)(end - base) * sizeof(*q)) + offset;
+#else
+  (void)cb;
+  return p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_SPTR_VIEW
+compile_sptr_view_cb(PCRE2_SPTR p, const compile_block *cb)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  COMPILE_UNSAFE_SPTR q = (COMPILE_UNSAFE_SPTR)p;
+  COMPILE_UNSAFE_SPTR base = (COMPILE_UNSAFE_SPTR)cb->start_pattern;
+  COMPILE_UNSAFE_SPTR end = (COMPILE_UNSAFE_SPTR)cb->end_pattern;
+  size_t offset = (size_t)(q - base);
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, base,
+                                       (size_t)(end - base) * sizeof(*q)) + offset;
+#else
+  (void)cb;
+  return p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_U8_VIEW
+compile_u8_view(uint8_t *p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(uint8_t *, p, count);
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_CONST_U8_VIEW
+compile_const_u8_view(const uint8_t *p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(const uint8_t *, p, count);
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_CONST_U8_SINGLE
+compile_const_u8_single(COMPILE_CONST_U8_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(const uint8_t *, p);
+#else
+  return p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_CONST_UCP_VIEW
+compile_const_ucp_view(const void *p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  COMPILE_UNSAFE_UCP q = (COMPILE_UNSAFE_UCP)p;
+  return __unsafe_forge_bidi_indexable(const ucp_type_table *, q, count * sizeof(*q));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_NAMED_GROUP_VIEW
+compile_named_group_view(named_group *p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(named_group *, p, count * sizeof(*p));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_NAMED_GROUP_NULL_VIEW
+compile_named_group_null_view(named_group * PCRE2_NULLABLE p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(named_group *, p, count * sizeof(*p));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_NAMED_GROUP_VIEW
+compile_named_group_view_cb(const compile_block *cb)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  COMPILE_UNSAFE_NG q = (COMPILE_UNSAFE_NG)cb->named_groups;
+  return __unsafe_forge_bidi_indexable(named_group *, q,
+                                       cb->named_group_list_size * sizeof(*q));
+#else
+  return cb->named_groups;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_NAMED_GROUP_NULL_SINGLE
+compile_named_group_from_void(void * PCRE2_NULLABLE p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(named_group *, p);
+#else
+  return (named_group *)p;
+#endif
+}
+
+COMPILE_UNSAFE static void
+compile_set_named_groups(compile_block *cb, named_group *p)
+{
+  cb->named_groups = p;
+}
+
+COMPILE_UNSAFE static void
+compile_free_named_groups(const compile_block *cb)
+{
+  cb->cx->memctl.free((void *)cb->named_groups, cb->cx->memctl.memory_data);
+}
+
+COMPILE_UNSAFE static COMPILE_RECURSE_NULL_SINGLE
+compile_recurse_from_data(const compile_data *PCRE2_NULLABLE p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(recurse_arguments *, p);
+#else
+  return (recurse_arguments *)p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_U16_VIEW
+compile_recurse_args_view(recurse_arguments *args)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  COMPILE_UNSAFE_RECURSE r = (COMPILE_UNSAFE_RECURSE)args;
+  COMPILE_UNSAFE_U16 p = (COMPILE_UNSAFE_U16)(r + 1);
+  return __unsafe_forge_bidi_indexable(uint16_t *, p, args->size * sizeof(*p));
+#else
+  return (uint16_t *)(args + 1);
+#endif
+}
+
+COMPILE_UNSAFE static void
+compile_free_recurse_args(recurse_arguments *args, compile_block *cb)
+{
+  cb->cx->memctl.free(args, cb->cx->memctl.memory_data);
+}
+
+COMPILE_UNSAFE static COMPILE_CODE_VIEW
+compile_code_view_at(pcre2_code *code, size_t offset)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  COMPILE_UNSAFE_U8 q = (COMPILE_UNSAFE_U8)code;
+  q += offset;
+  return __unsafe_forge_bidi_indexable(PCRE2_UCHAR *, q, code->blocksize - offset);
+#else
+  return (PCRE2_UCHAR *)((uint8_t *)code + offset);
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_U8_VIEW
+compile_u8_view_at(pcre2_code *code, size_t offset, size_t length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  COMPILE_UNSAFE_U8 q = (COMPILE_UNSAFE_U8)code;
+  q += offset;
+  return __unsafe_forge_bidi_indexable(uint8_t *, q, length);
+#else
+  (void)length;
+  return (uint8_t *)code + offset;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_CONST_U8_VIEW
+compile_const_u8_view_at(const pcre2_code *code, size_t offset, size_t length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  COMPILE_UNSAFE_U8 q = (COMPILE_UNSAFE_U8)code;
+  q += offset;
+  return __unsafe_forge_bidi_indexable(const uint8_t *, q, length);
+#else
+  (void)length;
+  return (const uint8_t *)code + offset;
+#endif
+}
+
+COMPILE_UNSAFE static void
+compile_free_compile_data(compile_data *data, compile_block *cb)
+{
+  cb->cx->memctl.free(data, cb->cx->memctl.memory_data);
+}
+
+COMPILE_UNSAFE static void
+compile_clear_name_table(compile_block *cb)
+{
+  cb->name_table = NULL;
+}
+
+COMPILE_UNSAFE static void
+compile_clear_compile_data(compile_block *cb)
+{
+  cb->first_data = NULL;
+  cb->last_data = NULL;
+}
+
+COMPILE_UNSAFE static void
+compile_set_groupinfo(compile_block *cb, uint32_t *PCRE2_NULLABLE p)
+{
+  cb->groupinfo = p;
+}
+
+COMPILE_UNSAFE static void
+compile_set_branch_outer(branch_chain *bc, branch_chain *PCRE2_NULLABLE outer)
+{
+  bc->outer = outer;
+}
+
+COMPILE_UNSAFE static void
+compile_set_capitem_next(open_capitem *capitem, open_capitem *PCRE2_NULLABLE next)
+{
+  capitem->next = next;
+}
+
+COMPILE_UNSAFE static void
+compile_set_recurse_prev(parsed_recurse_check *recurse,
+                         parsed_recurse_check *PCRE2_NULLABLE prev)
+{
+  recurse->prev = prev;
+}
+
+/* Legacy zero-terminated string interfaces are kept behind a small, typed
+helper.  The helper uses unsafe cursors only inside this boundary; callers do
+not need to forge string views or expose mutable buffers to the callee. */
+COMPILE_UNSAFE static int
+compile_strcmp_c8(const void *str1, const void *str2)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  COMPILE_UNSAFE_SPTR p1 = (COMPILE_UNSAFE_SPTR)str1;
+  COMPILE_UNSAFE_C8 p2 = (COMPILE_UNSAFE_C8)str2;
+  while (*p1 != 0 || *p2 != 0)
+  {
+    PCRE2_UCHAR c1 = *p1++;
+    PCRE2_UCHAR c2 = (PCRE2_UCHAR)*p2++;
+    if (c1 != c2)
+      return ((c1 > c2) << 1) - 1;
+  }
+  return 0;
+#else
+  return PRIV(strcmp_c8)((PCRE2_SPTR)str1, (const char *)str2);
+#endif
+}
+
+COMPILE_UNSAFE static const void *
+compile_c8_string_at(const char *p, size_t offset)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  COMPILE_UNSAFE_C8 q = (COMPILE_UNSAFE_C8)p;
+  q += offset;
+  return __unsafe_forge_single(const void *, q);
+#else
+  return p + offset;
+#endif
+}
+
+COMPILE_UNSAFE static int
+compile_utt_name_cmp(const void *name, size_t offset)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  COMPILE_UNSAFE_SPTR p1 = (COMPILE_UNSAFE_SPTR)name;
+  COMPILE_UNSAFE_C8 p2 = (COMPILE_UNSAFE_C8)PRIV(utt_names);
+  p2 += offset;
+  while (*p1 != 0 || *p2 != 0)
+  {
+    PCRE2_UCHAR c1 = *p1++;
+    PCRE2_UCHAR c2 = (PCRE2_UCHAR)*p2++;
+    if (c1 != c2)
+      return ((c1 > c2) << 1) - 1;
+  }
+  return 0;
+#else
+  return PRIV(strcmp_c8)((PCRE2_SPTR)name, PRIV(utt_names) + offset);
+#endif
+}
+
+COMPILE_UNSAFE static int
+compile_name_equal_n(const void *str1, const void *str2, size_t length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  COMPILE_UNSAFE_SPTR p1 = (COMPILE_UNSAFE_SPTR)str1;
+  COMPILE_UNSAFE_C8 p2 = (COMPILE_UNSAFE_C8)str2;
+  size_t i;
+  for (i = 0; i < length; i++)
+    if (*p1++ != (PCRE2_UCHAR)*p2++)
+      return 0;
+  return 1;
+#else
+  return PRIV(strncmp_c8)((PCRE2_SPTR)str1, (const char *)str2, (unsigned int)length) == 0;
+#endif
+}
+
+COMPILE_UNSAFE static size_t
+compile_strlen(const void * PCRE2_UNSAFE_INDEXABLE str)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  COMPILE_UNSAFE_SPTR p = (COMPILE_UNSAFE_SPTR)str;
+  COMPILE_UNSAFE_SPTR start = p;
+  while (*p != 0)
+    p++;
+  return (size_t)(p - start);
+#else
+  return PRIV(strlen)((PCRE2_SPTR)str);
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_U32_SINGLE
+compile_u32_single(COMPILE_U32_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(uint32_t *, p);
+#else
+  return p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_CODE_SINGLE
+compile_code_single(COMPILE_CODE_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_UCHAR *, p);
+#else
+  return p;
+#endif
+}
+
+COMPILE_UNSAFE static PCRE2_SPTR
+compile_sptr_single(COMPILE_SPTR_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_SPTR, p);
+#else
+  return p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_PCRE_CODE_NULL_SINGLE
+compile_code_from_void(void * PCRE2_NULLABLE p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(pcre2_code *, p);
+#else
+  return (pcre2_code *)p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_U8_VIEW
+compile_u8_from_void(void *p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(uint8_t *, p, count);
+#else
+  (void)count;
+  return (uint8_t *)p;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_U8_NULL_VIEW
+compile_u8_null_from_void(void * PCRE2_NULLABLE p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(uint8_t *, p, count);
+#else
+  (void)count;
+  return (uint8_t *)p;
+#endif
+}
+
+COMPILE_UNSAFE static void
+compile_copy_code(pcre2_code *dst, const pcre2_code *src)
+{
+  size_t size = src->blocksize;
+  COMPILE_U8_VIEW d = compile_u8_view_at(dst, 0, size);
+  COMPILE_CONST_U8_VIEW s = compile_const_u8_view_at(src, 0, size);
+  memcpy(d, s, size);
+}
+
+COMPILE_UNSAFE static void
+compile_clear_jit(pcre2_code *code)
+{
+  code->executable_jit = NULL;
+}
+
+COMPILE_UNSAFE static PCRE2_SIZE *
+compile_tables_refcount(const uint8_t *tables)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  COMPILE_UNSAFE_U8 p = (COMPILE_UNSAFE_U8)tables;
+  COMPILE_UNSAFE_SIZE ref_count;
+  p += TABLES_LENGTH;
+  ref_count = (COMPILE_UNSAFE_SIZE)p;
+  return __unsafe_forge_single(PCRE2_SIZE *, ref_count);
+#else
+  return (PCRE2_SIZE *)(tables + TABLES_LENGTH);
+#endif
+}
+
+COMPILE_UNSAFE static void
+compile_free_code(pcre2_code *code, const pcre2_code *owner)
+{
+  owner->memctl.free(code, owner->memctl.memory_data);
+}
+
+COMPILE_UNSAFE static void
+compile_free_tables(const pcre2_code *code)
+{
+  code->memctl.free((void *)code->tables, code->memctl.memory_data);
+}
+
+COMPILE_UNSAFE static void
+compile_set_tables(pcre2_code *code, COMPILE_U8_VIEW tables)
+{
+  code->tables = (const uint8_t *)tables;
+}
+
+#define COMPILE_CTYPES(cb) compile_const_u8_view((cb)->ctypes, 256)
+#define COMPILE_FCC(cb) compile_const_u8_view((cb)->fcc, 256)
+#define COMPILE_NAMED_GROUPS(cb) compile_named_group_view_cb(cb)
+#define COMPILE_START_PATTERN(cb) compile_sptr_view_to((cb)->start_pattern, (cb)->end_pattern)
+
 
 
 #define NLBLOCK cb            /* Block containing newline information */
@@ -92,17 +814,17 @@ by defining macros in order to minimize #if usage. */
 
 /* Function definitions to allow mutual recursion */
 
-static int compile_regex(uint32_t, uint32_t, PCRE2_UCHAR **, uint32_t **, int *, uint32_t,
-                         uint32_t *, uint32_t *, uint32_t *, uint32_t *, branch_chain *,
-                         open_capitem *, compile_block *, PCRE2_SIZE *);
+static int compile_regex(uint32_t, uint32_t, COMPILE_CODE_VIEW *, COMPILE_U32_VIEW *, int *, uint32_t,
+                         uint32_t *, uint32_t *, uint32_t *, uint32_t *, branch_chain *PCRE2_NULLABLE,
+                         open_capitem *PCRE2_NULLABLE, compile_block *, PCRE2_SIZE *);
 
-static int get_branchlength(uint32_t **, int *, int *, int *, parsed_recurse_check *,
+static int get_branchlength(COMPILE_U32_VIEW *, int *, int *, int *, parsed_recurse_check *PCRE2_NULLABLE,
                             compile_block *);
 
-static BOOL set_lookbehind_lengths(uint32_t **, int *, int *, parsed_recurse_check *,
+static BOOL set_lookbehind_lengths(COMPILE_U32_VIEW *, int *, int *, parsed_recurse_check *PCRE2_NULLABLE,
                                    compile_block *);
 
-static int check_lookbehinds(uint32_t *, uint32_t **, parsed_recurse_check *, compile_block *,
+static int check_lookbehinds(COMPILE_U32_VIEW , COMPILE_U32_VIEW *, parsed_recurse_check *PCRE2_NULLABLE, compile_block *,
                              int *);
 
 
@@ -862,7 +1584,7 @@ can be enabled. */
 static void
 show_parsed(compile_block *cb)
 {
-  uint32_t *pptr = cb->parsed_pattern;
+  COMPILE_U32_VIEW pptr = cb->parsed_pattern;
 
   for (;;)
   {
@@ -1257,19 +1979,19 @@ show_parsed(compile_block *cb)
 /* Compiled JIT code cannot be copied, so the new compiled block has no
 associated JIT data. */
 
-PCRE2_EXP_DEFN pcre2_code *PCRE2_CALL_CONVENTION
+PCRE2_EXP_DEFN pcre2_code *PCRE2_OWNED PCRE2_NULLABLE PCRE2_CALL_CONVENTION
 pcre2_code_copy(const pcre2_code *code)
 {
   PCRE2_SIZE *ref_count;
-  pcre2_code *newcode;
+  COMPILE_PCRE_CODE_NULL_SINGLE newcode;
 
   if (code == NULL)
     return NULL;
-  newcode = code->memctl.malloc(code->blocksize, code->memctl.memory_data);
+  newcode = compile_code_from_void(code->memctl.malloc(code->blocksize, code->memctl.memory_data));
   if (newcode == NULL)
     return NULL;
-  memcpy(newcode, code, code->blocksize);
-  newcode->executable_jit = NULL;
+  compile_copy_code(newcode, code);
+  compile_clear_jit(newcode);
 
   /* If the code is one that has been deserialized, increment the reference count
   in the decoded tables. */
@@ -1277,7 +1999,7 @@ pcre2_code_copy(const pcre2_code *code)
   if ((code->flags & PCRE2_DEREF_TABLES) != 0)
   {
     PCRE2_ASSERT(code->tables != NULL);
-    ref_count = (PCRE2_SIZE *)(code->tables + TABLES_LENGTH);
+    ref_count = compile_tables_refcount(code->tables);
     (*ref_count)++;
   }
 
@@ -1294,34 +2016,39 @@ pcre2_code_copy(const pcre2_code *code)
 associated JIT data. This version of code_copy also makes a separate copy of
 the character tables. */
 
-PCRE2_EXP_DEFN pcre2_code *PCRE2_CALL_CONVENTION
+PCRE2_EXP_DEFN pcre2_code *PCRE2_OWNED PCRE2_NULLABLE PCRE2_CALL_CONVENTION
 pcre2_code_copy_with_tables(const pcre2_code *code)
 {
   PCRE2_SIZE *ref_count;
-  pcre2_code *newcode;
-  uint8_t *newtables;
+  COMPILE_PCRE_CODE_NULL_SINGLE newcode;
+  COMPILE_U8_NULL_VIEW newtables;
 
   if (code == NULL)
     return NULL;
   PCRE2_ASSERT(code->tables != NULL);
-  newcode = code->memctl.malloc(code->blocksize, code->memctl.memory_data);
+  newcode = compile_code_from_void(code->memctl.malloc(code->blocksize, code->memctl.memory_data));
   if (newcode == NULL)
     return NULL;
-  memcpy(newcode, code, code->blocksize);
-  newcode->executable_jit = NULL;
+  compile_copy_code(newcode, code);
+  compile_clear_jit(newcode);
 
-  newtables = code->memctl.malloc(TABLES_LENGTH + sizeof(PCRE2_SIZE), code->memctl.memory_data);
+  newtables = compile_u8_null_from_void(
+    code->memctl.malloc(TABLES_LENGTH + sizeof(PCRE2_SIZE), code->memctl.memory_data),
+    TABLES_LENGTH + sizeof(PCRE2_SIZE));
   if (newtables == NULL)
   {
-    code->memctl.free((void *)newcode, code->memctl.memory_data);
+    compile_free_code(newcode, code);
     return NULL;
   }
 
-  memcpy(newtables, code->tables, TABLES_LENGTH);
-  ref_count = (PCRE2_SIZE *)(newtables + TABLES_LENGTH);
+  {
+    COMPILE_CONST_U8_VIEW tables = compile_const_u8_view(code->tables, TABLES_LENGTH);
+    memcpy(newtables, tables, TABLES_LENGTH);
+  }
+  ref_count = compile_tables_refcount(newtables);
   *ref_count = 1;
 
-  newcode->tables = newtables;
+  compile_set_tables(newcode, newtables);
   newcode->flags |= PCRE2_DEREF_TABLES;
   return newcode;
 }
@@ -1351,16 +2078,16 @@ pcre2_code_free(pcre2_code *code)
       always be > 0. */
 
       PCRE2_ASSERT(code->tables != NULL);
-      ref_count = (PCRE2_SIZE *)(code->tables + TABLES_LENGTH);
+      ref_count = compile_tables_refcount(code->tables);
       if (*ref_count > 0)
       {
         (*ref_count)--;
         if (*ref_count == 0)
-          code->memctl.free((void *)code->tables, code->memctl.memory_data);
+          compile_free_tables(code);
       }
     }
 
-    code->memctl.free(code, code->memctl.memory_data);
+    compile_free_code(code, code);
   }
 }
 
@@ -1393,12 +2120,12 @@ Returns:      TRUE  - a number was read
 */
 
 static BOOL
-read_number(PCRE2_SPTR *ptrptr, PCRE2_SPTR ptrend, int32_t allow_sign, uint32_t max_value,
+read_number(COMPILE_SPTR_VIEW  *ptrptr, COMPILE_SPTR_VIEW  ptrend, int32_t allow_sign, uint32_t max_value,
             uint32_t max_error, int *intptr, int *errorcodeptr)
 {
   int sign = 0;
   uint32_t n = 0;
-  PCRE2_SPTR ptr = *ptrptr;
+  COMPILE_SPTR_VIEW  ptr = *ptrptr;
   BOOL yield = FALSE;
 
   PCRE2_ASSERT(max_value <= INT_MAX / 10 - 1);
@@ -1491,11 +2218,11 @@ Returns:         FALSE if not a repeat quantifier, errorcode set zero
 */
 
 static BOOL
-read_repeat_counts(PCRE2_SPTR *ptrptr, PCRE2_SPTR ptrend, uint32_t *minp, uint32_t *maxp,
+read_repeat_counts(COMPILE_SPTR_VIEW  *ptrptr, COMPILE_SPTR_VIEW  ptrend, uint32_t *minp, uint32_t *maxp,
                    int *errorcodeptr)
 {
-  PCRE2_SPTR p = *ptrptr;
-  PCRE2_SPTR pp;
+  COMPILE_SPTR_VIEW  p = *ptrptr;
+  COMPILE_SPTR_VIEW  pp;
   BOOL yield = FALSE;
   BOOL had_minimum = FALSE;
   int32_t min = 0;
@@ -1655,13 +2382,14 @@ Returns:         zero => a data character
 */
 
 int
-PRIV(check_escape)(PCRE2_SPTR *ptrptr, PCRE2_SPTR ptrend, uint32_t *chptr, int *errorcodeptr,
+PRIV(check_escape)(PCRE2_SPTR *ptrptr, PCRE2_SPTR ptrend_raw, uint32_t *chptr, int *errorcodeptr,
                    uint32_t options, uint32_t xoptions, uint32_t bracount, BOOL isclass,
                    compile_block *cb)
 {
   BOOL utf = (options & PCRE2_UTF) != 0;
   BOOL alt_bsux = ((options & PCRE2_ALT_BSUX) | (xoptions & PCRE2_EXTRA_ALT_BSUX)) != 0;
-  PCRE2_SPTR ptr = *ptrptr;
+  COMPILE_SPTR_VIEW ptr = compile_sptr_view_to(*ptrptr, ptrend_raw);
+  COMPILE_SPTR_VIEW ptrend = compile_sptr_view_to(ptrend_raw, ptrend_raw);
   uint32_t c, cc;
   int escape = 0;
   int i;
@@ -1711,7 +2439,7 @@ PRIV(check_escape)(PCRE2_SPTR *ptrptr, PCRE2_SPTR ptrend, uint32_t *chptr, int *
 
       if (escape == ESC_N && ptr < ptrend && *ptr == CHAR_LEFT_CURLY_BRACKET)
       {
-        PCRE2_SPTR p = ptr + 1;
+        COMPILE_SPTR_VIEW  p = ptr + 1;
 
         /* Perl ignores spaces and tabs after { */
 
@@ -1780,7 +2508,7 @@ PRIV(check_escape)(PCRE2_SPTR *ptrptr, PCRE2_SPTR ptrend, uint32_t *chptr, int *
   else
   {
     int s;
-    PCRE2_SPTR oldptr;
+    COMPILE_SPTR_VIEW  oldptr;
     BOOL overflow;
 
     /* Filter calls from pcre2_substitute(). */
@@ -1828,7 +2556,7 @@ PRIV(check_escape)(PCRE2_SPTR *ptrptr, PCRE2_SPTR ptrend, uint32_t *chptr, int *
           break;
         if (*ptr == CHAR_LEFT_CURLY_BRACKET && (xoptions & PCRE2_EXTRA_ALT_BSUX) != 0)
         {
-          PCRE2_SPTR hptr = ptr + 1;
+          COMPILE_SPTR_VIEW  hptr = ptr + 1;
 
           cc = 0;
           while (hptr < ptrend && (xc = XDIGIT(*hptr)) != 0xff)
@@ -1940,7 +2668,7 @@ PRIV(check_escape)(PCRE2_SPTR *ptrptr, PCRE2_SPTR ptrend, uint32_t *chptr, int *
 
       if (cb == NULL)
       {
-        PCRE2_SPTR p;
+        COMPILE_SPTR_VIEW  p;
         /* Substitution strings */
         if (*ptr != CHAR_LESS_THAN_SIGN)
         {
@@ -1983,7 +2711,7 @@ PRIV(check_escape)(PCRE2_SPTR *ptrptr, PCRE2_SPTR ptrend, uint32_t *chptr, int *
 
       if (*ptr == CHAR_LEFT_CURLY_BRACKET)
       {
-        PCRE2_SPTR p = ptr + 1;
+        COMPILE_SPTR_VIEW  p = ptr + 1;
 
         while (p < ptrend && (*p == CHAR_SPACE || *p == CHAR_HT))
           p++;
@@ -2469,7 +3197,7 @@ PRIV(check_escape)(PCRE2_SPTR *ptrptr, PCRE2_SPTR ptrend, uint32_t *chptr, int *
   /* Set the pointer to the next character before returning. */
 
 EXIT:
-  *ptrptr = ptr;
+  *ptrptr = compile_sptr_single(ptr);
   *chptr = c;
   return escape;
 
@@ -2482,6 +3210,61 @@ ESCAPE_FAILED_FORWARD:
     FORWARDCHARTEST(ptr, ptrend);
 #endif
   goto EXIT;
+}
+
+/* Keep the public internal escape API in its original single-pointer form,
+while the compiler's own cursors remain bounded views. */
+static int
+compile_check_escape(COMPILE_SPTR_VIEW *ptrptr, COMPILE_SPTR_VIEW ptrend, uint32_t *chptr,
+                     int *errorcodeptr, uint32_t options, uint32_t xoptions, uint32_t bracount,
+                     BOOL isclass, compile_block *cb)
+{
+  COMPILE_SPTR_SINGLE raw = compile_sptr_single(*ptrptr);
+  PCRE2_SPTR end = compile_sptr_single(ptrend);
+  int result = PRIV(check_escape)(&raw, end, chptr, errorcodeptr, options, xoptions, bracount,
+                                  isclass, cb);
+  *ptrptr = compile_sptr_view_to(raw, end);
+  return result;
+}
+
+/* Adapters for the class compiler's original single-pointer interface. */
+static BOOL
+compile_class_nested_view(uint32_t options, uint32_t xoptions, COMPILE_U32_VIEW *pptr,
+                          COMPILE_CODE_VIEW *pcode, int *errorcodeptr, compile_block *cb,
+                          PCRE2_SIZE *lengthptr)
+{
+  COMPILE_U32_SINGLE raw_pptr = compile_u32_single(*pptr);
+  COMPILE_CODE_SINGLE raw_code = compile_code_single(*pcode);
+  BOOL result = PRIV(compile_class_nested)(options, xoptions, &raw_pptr, &raw_code, errorcodeptr,
+                                           cb, lengthptr);
+  *pptr = compile_u32_view_cb(raw_pptr, cb);
+  *pcode = compile_code_view_cb(raw_code, cb);
+  return result;
+}
+
+COMPILE_UNSAFE static COMPILE_U32_NULL_SINGLE
+compile_class_not_nested_raw(uint32_t options, uint32_t xoptions, uint32_t *start_ptr,
+                             PCRE2_UCHAR **pcode, BOOL negate_class, BOOL *PCRE2_NULLABLE has_bitmap,
+                             int *errorcodeptr, compile_block *cb, PCRE2_SIZE *lengthptr)
+{
+  return PRIV(compile_class_not_nested)(options, xoptions, start_ptr, pcode, negate_class,
+                                        has_bitmap, errorcodeptr, cb, lengthptr);
+}
+
+static COMPILE_U32_NULL_VIEW
+compile_class_not_nested_view(uint32_t options, uint32_t xoptions, COMPILE_U32_VIEW start_ptr,
+                              COMPILE_CODE_VIEW *pcode, BOOL negate_class, BOOL * PCRE2_NULLABLE has_bitmap,
+                              int *errorcodeptr, compile_block *cb, PCRE2_SIZE *lengthptr)
+{
+  COMPILE_U32_SINGLE raw_start = compile_u32_single(start_ptr);
+  COMPILE_CODE_SINGLE raw_code = compile_code_single(*pcode);
+  COMPILE_U32_NULL_SINGLE raw_result =
+      compile_class_not_nested_raw(options, xoptions, raw_start, &raw_code, negate_class,
+                                   has_bitmap, errorcodeptr, cb, lengthptr);
+  *pcode = compile_code_view_cb(raw_code, cb);
+  if (raw_result == NULL)
+    return NULL;
+  return compile_u32_view_cb(raw_result, cb);
 }
 
 
@@ -2509,15 +3292,17 @@ Returns:         TRUE if the type value was found, or FALSE for an invalid type
 */
 
 static BOOL
-get_ucp(PCRE2_SPTR *ptrptr, BOOL utf, BOOL *negptr, uint16_t *ptypeptr, uint16_t *pdataptr,
+get_ucp(COMPILE_SPTR_VIEW  *ptrptr, BOOL utf, BOOL *negptr, uint16_t *ptypeptr, uint16_t *pdataptr,
         int *errorcodeptr, compile_block *cb)
 {
   uint32_t c;
-  ptrdiff_t i;
+  ptrdiff_t i = 0;
   PCRE2_SIZE bot, top;
-  PCRE2_SPTR ptr = *ptrptr;
+  COMPILE_SPTR_VIEW  ptr = *ptrptr;
   PCRE2_UCHAR name[50];
-  PCRE2_UCHAR *vptr = NULL;
+  COMPILE_CODE_VIEW name_view = compile_code_view(name, sizeof(name) / sizeof(name[0]));
+  COMPILE_CONST_UCP_VIEW utt = compile_const_ucp_view(PRIV(utt), PRIV(utt_size));
+  COMPILE_CODE_NULL_VIEW vptr = NULL;
   uint16_t ptscript = PT_NOTSCRIPT;
 
 #ifndef MAYBE_UTF_MULTI
@@ -2585,7 +3370,7 @@ get_ucp(PCRE2_SPTR *ptrptr, BOOL utf, BOOL *negptr, uint16_t *ptypeptr, uint16_t
       if (c >= CHAR_A && c <= CHAR_Z)
         c |= 0x20;
       else if ((c == CHAR_COLON || c == CHAR_EQUALS_SIGN) && vptr == NULL)
-        vptr = name + i;
+        vptr = compile_code_null_view(name + i, sizeof(name) / sizeof(name[0]) - i);
 
       name[i] = c;
     }
@@ -2636,7 +3421,7 @@ get_ucp(PCRE2_SPTR *ptrptr, BOOL utf, BOOL *negptr, uint16_t *ptypeptr, uint16_t
     PCRE2_UCHAR sname[8];
 
     *vptr = 0; // Terminate property name
-    if (PRIV(strcmp_c8)(name, STRING_bidiclass) == 0 || PRIV(strcmp_c8)(name, STRING_bc) == 0)
+    if (compile_strcmp_c8(name, STRING_bidiclass) == 0 || compile_strcmp_c8(name, STRING_bc) == 0)
     {
       offset = 4;
       sname[0] = CHAR_b;
@@ -2645,13 +3430,13 @@ get_ucp(PCRE2_SPTR *ptrptr, BOOL utf, BOOL *negptr, uint16_t *ptypeptr, uint16_t
       sname[3] = CHAR_i;
     }
 
-    else if (PRIV(strcmp_c8)(name, STRING_script) == 0 || PRIV(strcmp_c8)(name, STRING_sc) == 0)
+    else if (compile_strcmp_c8(name, STRING_script) == 0 || compile_strcmp_c8(name, STRING_sc) == 0)
     {
       ptscript = PT_SC;
     }
 
-    else if (PRIV(strcmp_c8)(name, STRING_scriptextensions) == 0 ||
-             PRIV(strcmp_c8)(name, STRING_scx) == 0)
+    else if (compile_strcmp_c8(name, STRING_scriptextensions) == 0 ||
+             compile_strcmp_c8(name, STRING_scx) == 0)
     {
       ptscript = PT_SCX;
     }
@@ -2664,7 +3449,7 @@ get_ucp(PCRE2_SPTR *ptrptr, BOOL utf, BOOL *negptr, uint16_t *ptypeptr, uint16_t
 
     /* Adjust the string in name[] as needed */
 
-    memmove(name + offset, vptr + 1, (name + i - vptr) * sizeof(PCRE2_UCHAR));
+    memmove(name_view + offset, vptr + 1, (name_view + i - vptr) * sizeof(PCRE2_UCHAR));
     if (offset != 0)
       memmove(name, sname, offset * sizeof(PCRE2_UCHAR));
   }
@@ -2678,21 +3463,21 @@ get_ucp(PCRE2_SPTR *ptrptr, BOOL utf, BOOL *negptr, uint16_t *ptypeptr, uint16_t
   {
     int r;
     i = (bot + top) >> 1;
-    r = PRIV(strcmp_c8)(name, PRIV(utt_names) + PRIV(utt)[i].name_offset);
+    r = compile_utt_name_cmp(name, utt[i].name_offset);
 
     /* When a matching property is found, some extra checking is needed when the
     \p{xx:yy} syntax is used and xx is either sc or scx. */
 
     if (r == 0)
     {
-      *pdataptr = PRIV(utt)[i].value;
+      *pdataptr = utt[i].value;
       if (vptr == NULL || ptscript == PT_NOTSCRIPT)
       {
-        *ptypeptr = PRIV(utt)[i].type;
+        *ptypeptr = utt[i].type;
         return TRUE;
       }
 
-      switch (PRIV(utt)[i].type)
+      switch (utt[i].type)
       {
       case PT_SC:
         *ptypeptr = PT_SC;
@@ -2770,7 +3555,7 @@ Returns:   TRUE or FALSE
 */
 
 static BOOL
-check_posix_syntax(PCRE2_SPTR ptr, PCRE2_SPTR ptrend, PCRE2_SPTR *endptr)
+check_posix_syntax(COMPILE_SPTR_VIEW  ptr, COMPILE_SPTR_VIEW  ptrend, COMPILE_SPTR_VIEW  *endptr)
 {
   /* Don't combine these lines; the Solaris cc compiler warns about "non-constant" initializer. */
   PCRE2_UCHAR terminator;
@@ -2816,13 +3601,13 @@ Returns:     a value representing the name, or -1 if unknown
 */
 
 static int
-check_posix_name(PCRE2_SPTR ptr, int len)
+check_posix_name(COMPILE_SPTR_VIEW  ptr, int len)
 {
   const char *pn = posix_names;
   int yield = 0;
   while (posix_name_lengths[yield] != 0)
   {
-    if (len == posix_name_lengths[yield] && PRIV(strncmp_c8)(ptr, pn, (unsigned int)len) == 0)
+    if (len == posix_name_lengths[yield] && compile_name_equal_n(ptr, pn, (unsigned int)len))
       return yield;
     pn += posix_name_lengths[yield] + 1;
     yield++;
@@ -2863,11 +3648,11 @@ Returns:    TRUE if a name was read
 */
 
 static BOOL
-read_name(PCRE2_SPTR *ptrptr, PCRE2_SPTR ptrend, BOOL utf, uint32_t terminator,
-          PCRE2_SIZE *offsetptr, PCRE2_SPTR *nameptr, uint32_t *namelenptr, int *errorcodeptr,
+read_name(COMPILE_SPTR_VIEW  *ptrptr, COMPILE_SPTR_VIEW  ptrend, BOOL utf, uint32_t terminator,
+          PCRE2_SIZE *offsetptr, COMPILE_SPTR_VIEW  *nameptr, uint32_t *namelenptr, int *errorcodeptr,
           compile_block *cb)
 {
-  PCRE2_SPTR ptr = *ptrptr;
+  COMPILE_SPTR_VIEW  ptr = *ptrptr;
   BOOL is_group = (*ptr++ != CHAR_ASTERISK);
   BOOL is_braced = terminator == CHAR_RIGHT_CURLY_BRACKET;
 
@@ -2883,7 +3668,7 @@ read_name(PCRE2_SPTR *ptrptr, PCRE2_SPTR ptrend, BOOL utf, uint32_t terminator,
   }
 
   *nameptr = ptr;
-  *offsetptr = (PCRE2_SIZE)(ptr - cb->start_pattern);
+  *offsetptr = (PCRE2_SIZE)(ptr - COMPILE_START_PATTERN(cb));
 
   /* If this logic were ever to change, the matching function in pcre2_substitute.c
   ought to be updated to match. */
@@ -2895,7 +3680,7 @@ read_name(PCRE2_SPTR *ptrptr, PCRE2_SPTR ptrend, BOOL utf, uint32_t terminator,
   if (utf && is_group)
   {
     uint32_t c, type;
-    PCRE2_SPTR p = ptr;
+    COMPILE_SPTR_VIEW  p = ptr;
 
     GETCHARINC(c, p); // Peek at next character
     type = UCD_CHARTYPE(c);
@@ -2935,7 +3720,7 @@ read_name(PCRE2_SPTR *ptrptr, PCRE2_SPTR ptrend, BOOL utf, uint32_t terminator,
       goto FAILED;
     }
 
-    while (ptr < ptrend && MAX_255(*ptr) && (cb->ctypes[*ptr] & ctype_word) != 0)
+    while (ptr < ptrend && MAX_255(*ptr) && (COMPILE_CTYPES(cb)[*ptr] & ctype_word) != 0)
     {
       ptr++;
     }
@@ -3007,13 +3792,13 @@ Returns: updated parsed_pattern pointer on success
          NULL otherwise
 */
 
-static uint32_t *
-parse_capture_list(PCRE2_SPTR *ptrptr, PCRE2_SPTR ptrend, BOOL utf, uint32_t *parsed_pattern,
+static COMPILE_U32_NULL_VIEW
+parse_capture_list(COMPILE_SPTR_VIEW  *ptrptr, COMPILE_SPTR_VIEW  ptrend, BOOL utf, COMPILE_U32_VIEW parsed_pattern,
                    PCRE2_SIZE offset, int *errorcodeptr, compile_block *cb)
 {
   PCRE2_SIZE next_offset;
-  PCRE2_SPTR ptr = *ptrptr;
-  PCRE2_SPTR name;
+  COMPILE_SPTR_VIEW  ptr = *ptrptr;
+  COMPILE_SPTR_VIEW  name;
   PCRE2_UCHAR terminator;
   uint32_t meta, namelen;
   int i;
@@ -3027,7 +3812,7 @@ parse_capture_list(PCRE2_SPTR *ptrptr, PCRE2_SPTR ptrend, BOOL utf, uint32_t *pa
   for (;;)
   {
     ptr++;
-    next_offset = (PCRE2_SIZE)(ptr - cb->start_pattern);
+    next_offset = (PCRE2_SIZE)(ptr - COMPILE_START_PATTERN(cb));
 
     if (ptr >= ptrend)
     {
@@ -3138,14 +3923,14 @@ Arguments:
 Returns: possibly updated parsed_pattern pointer.
 */
 
-static uint32_t *
-manage_callouts(PCRE2_SPTR ptr, uint32_t **pcalloutptr, BOOL auto_callout, uint32_t *parsed_pattern,
+static COMPILE_U32_VIEW
+manage_callouts(COMPILE_SPTR_VIEW  ptr, COMPILE_U32_NULL_VIEW *pcalloutptr, BOOL auto_callout, COMPILE_U32_VIEW parsed_pattern,
                 compile_block *cb)
 {
-  uint32_t *previous_callout = *pcalloutptr;
+  COMPILE_U32_NULL_VIEW previous_callout = *pcalloutptr;
 
   if (previous_callout != NULL)
-    previous_callout[2] = (uint32_t)(ptr - cb->start_pattern - (PCRE2_SIZE)previous_callout[1]);
+    previous_callout[2] = (uint32_t)(ptr - COMPILE_START_PATTERN(cb) - (PCRE2_SIZE)previous_callout[1]);
 
   if (!auto_callout)
   {
@@ -3163,7 +3948,7 @@ manage_callouts(PCRE2_SPTR ptr, uint32_t **pcalloutptr, BOOL auto_callout, uint3
       previous_callout[3] = MAX_CALLOUT_NUMBER;
     }
 
-    previous_callout[1] = (uint32_t)(ptr - cb->start_pattern);
+    previous_callout[1] = (uint32_t)(ptr - COMPILE_START_PATTERN(cb));
   }
 
   *pcalloutptr = previous_callout;
@@ -3189,8 +3974,8 @@ Arguments:
 
 Returns:          updated value of parsed_pattern
 */
-static uint32_t *
-handle_escdsw(int escape, uint32_t *parsed_pattern, uint32_t options, uint32_t xoptions)
+static COMPILE_U32_VIEW
+handle_escdsw(int escape, COMPILE_U32_VIEW parsed_pattern, uint32_t options, uint32_t xoptions)
 {
   uint32_t ascii_option = 0;
   uint32_t prop = ESC_p;
@@ -3268,7 +4053,7 @@ Returns:          the number of uint32_t units for parsed_pattern, or
                   PCRE2_SIZE_MAX if that number cannot be represented
 */
 static PCRE2_SIZE
-max_parsed_pattern(PCRE2_SPTR ptr, PCRE2_SPTR ptrend, BOOL utf, uint32_t options)
+max_parsed_pattern(COMPILE_SPTR_VIEW  ptr, COMPILE_SPTR_VIEW  ptrend, BOOL utf, uint32_t options)
 {
   PCRE2_SIZE length = (PCRE2_SIZE)(ptrend - ptr);
   PCRE2_SIZE big32count = 0;
@@ -3284,7 +4069,7 @@ max_parsed_pattern(PCRE2_SPTR ptr, PCRE2_SPTR ptrend, BOOL utf, uint32_t options
 #if PCRE2_CODE_UNIT_WIDTH == 32
   if (!utf)
   {
-    PCRE2_SPTR p;
+    COMPILE_SPTR_VIEW  p;
     for (p = ptr; p < ptrend; p++)
       if (*p >= META_END)
         big32count++;
@@ -3344,6 +4129,44 @@ typedef struct nest_save {
   uint32_t options;
   uint32_t xoptions;
 } nest_save;
+
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+typedef nest_save * COMPILE_NONNULL COMPILE_NEST_VIEW __bidi_indexable;
+typedef nest_save * PCRE2_NULLABLE COMPILE_NEST_NULL_VIEW __bidi_indexable;
+#else
+typedef nest_save *COMPILE_NEST_VIEW;
+typedef nest_save *COMPILE_NEST_NULL_VIEW;
+#endif
+
+COMPILE_UNSAFE static COMPILE_NEST_VIEW
+compile_nest_view_cb(const compile_block *cb)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  COMPILE_UNSAFE_CODE q = (COMPILE_UNSAFE_CODE)cb->start_workspace;
+  size_t bytes = cb->workspace_size * sizeof(PCRE2_UCHAR);
+  bytes -= bytes % sizeof(nest_save);
+  return __unsafe_forge_bidi_indexable(nest_save *, q, bytes);
+#else
+  (void)cb;
+  return (nest_save *)cb->start_workspace;
+#endif
+}
+
+COMPILE_UNSAFE static COMPILE_NEST_VIEW
+compile_nest_end_view_cb(const compile_block *cb)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  COMPILE_UNSAFE_CODE q = (COMPILE_UNSAFE_CODE)cb->start_workspace;
+  size_t bytes = cb->workspace_size * sizeof(PCRE2_UCHAR);
+  bytes -= bytes % sizeof(nest_save);
+  q += bytes / sizeof(*q);
+  return __unsafe_forge_bidi_indexable(nest_save *, q, 0);
+#else
+  (void)cb;
+  return (nest_save *)((char *)(cb->start_workspace + cb->workspace_size) -
+                       ((cb->workspace_size * sizeof(PCRE2_UCHAR)) % sizeof(nest_save)));
+#endif
+}
 
 #define NSF_RESET      0x0001u
 #define NSF_CONDASSERT 0x0002u
@@ -3414,7 +4237,7 @@ be quantified. */
 /* Here's the actual function. */
 
 static int
-parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookbehind,
+parse_regex(COMPILE_SPTR_VIEW  ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookbehind,
             compile_block *cb)
 {
   uint32_t c;
@@ -3423,14 +4246,14 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
   uint32_t class_range_state;
   uint32_t class_op_state;
   uint32_t class_mode_state;
-  uint32_t *class_start;
-  uint32_t *verblengthptr = NULL; // Value avoids compiler warning
-  uint32_t *verbstartptr = NULL;
-  uint32_t *previous_callout = NULL;
-  uint32_t *parsed_pattern = cb->parsed_pattern;
-  uint32_t *parsed_pattern_end = cb->parsed_pattern_end;
-  uint32_t *this_parsed_item = NULL;
-  uint32_t *prev_parsed_item = NULL;
+  COMPILE_U32_NULL_VIEW class_start;
+  COMPILE_U32_NULL_VIEW verblengthptr = NULL; // Value avoids compiler warning
+  COMPILE_U32_NULL_VIEW verbstartptr = NULL;
+  COMPILE_U32_NULL_VIEW previous_callout = NULL;
+  COMPILE_U32_VIEW parsed_pattern = compile_u32_view_cb(cb->parsed_pattern, cb);
+  COMPILE_U32_VIEW parsed_pattern_end = compile_u32_view_cb(cb->parsed_pattern_end, cb);
+  COMPILE_U32_NULL_VIEW this_parsed_item = NULL;
+  COMPILE_U32_NULL_VIEW prev_parsed_item = NULL;
   uint32_t meta_quantifier = 0;
   uint32_t add_after_mark = 0;
   uint16_t nest_depth = 0;
@@ -3449,18 +4272,19 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
   BOOL is_dupname;
   BOOL negate_class;
   BOOL okquantifier = FALSE;
-  PCRE2_SPTR thisptr;
-  PCRE2_SPTR name;
-  PCRE2_SPTR ptrend = cb->end_pattern;
-  PCRE2_SPTR verbnamestart = NULL; // Value avoids compiler warning
-  PCRE2_SPTR class_range_forbid_ptr = NULL;
-  named_group *ng;
-  nest_save *top_nest, *end_nests;
+  COMPILE_SPTR_VIEW  thisptr;
+  COMPILE_SPTR_VIEW  name;
+  COMPILE_SPTR_VIEW  ptrend = compile_sptr_view_to(cb->end_pattern, cb->end_pattern);
+  COMPILE_SPTR_NULL_VIEW  verbnamestart = NULL; // Value avoids compiler warning
+  COMPILE_SPTR_NULL_VIEW  class_range_forbid_ptr = NULL;
+  COMPILE_NAMED_GROUP_NULL_VIEW ng;
+  COMPILE_NEST_NULL_VIEW top_nest;
+  COMPILE_NEST_VIEW end_nests;
 #ifdef PCRE2_DEBUG
-  uint32_t *parsed_pattern_check;
+  COMPILE_U32_VIEW parsed_pattern_check;
   ptrdiff_t parsed_pattern_extra = 0;
   ptrdiff_t parsed_pattern_extra_check = 0;
-  PCRE2_SPTR ptr_check;
+  COMPILE_SPTR_VIEW  ptr_check;
 #endif
 
   PCRE2_ASSERT(parsed_pattern != NULL);
@@ -3514,14 +4338,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
   /* Process a real regex which may contain meta-characters. */
 
   top_nest = NULL;
-  end_nests = (nest_save *)(cb->start_workspace + cb->workspace_size);
-
-  /* The size of the nest_save structure might not be a factor of the size of the
-  workspace. Therefore we must round down end_nests so as to correctly avoid
-  creating a nest_save that spans the end of the workspace. */
-
-  end_nests = (nest_save *)((char *)end_nests -
-                            ((cb->workspace_size * sizeof(PCRE2_UCHAR)) % sizeof(nest_save)));
+  end_nests = compile_nest_end_view_cb(cb);
 
   /* PCRE2_EXTENDED_MORE implies PCRE2_EXTENDED */
 
@@ -3539,7 +4356,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
     uint32_t terminator;
     uint32_t prev_meta_quantifier;
     BOOL prev_okquantifier;
-    PCRE2_SPTR tempptr;
+    COMPILE_SPTR_VIEW  tempptr;
     PCRE2_SIZE offset;
 
     if (nest_depth > cb->cx->parens_nest_limit)
@@ -3649,7 +4466,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
 #endif
                           /* OR: not a # comment or isspace() white space */
                           (c < 256 && c != CHAR_NUMBER_SIGN &&
-                           (cb->ctypes[c] & ctype_space) == 0
+                           (COMPILE_CTYPES(cb)[c] & ctype_space) == 0
 #ifdef SUPPORT_UNICODE
                            /* and not CHAR_NEL when Unicode is supported */
                            && c != CHAR_NEL
@@ -3671,6 +4488,11 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
 
       case CHAR_RIGHT_PARENTHESIS:
         inverbname = FALSE;
+        if (verblengthptr == NULL || verbnamestart == NULL)
+        {
+          errorcode = ERR76;
+          goto FAILED;
+        }
         /* This is the length in characters */
         verbnamelength = (PCRE2_SIZE)(parsed_pattern - verblengthptr - 1);
         /* But the limit on the length is in code units */
@@ -3698,7 +4520,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
       case CHAR_BACKSLASH:
         if ((options & PCRE2_ALT_VERBNAMES) != 0)
         {
-          escape = PRIV(check_escape)(&ptr, ptrend, &c, &errorcode, options, xoptions, cb->bracount,
+          escape = compile_check_escape(&ptr, ptrend, &c, &errorcode, options, xoptions, cb->bracount,
                                       FALSE, cb);
           if (errorcode != 0)
             goto FAILED;
@@ -3775,7 +4597,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
 
     if ((options & PCRE2_EXTENDED) != 0)
     {
-      if (c < 256 && (cb->ctypes[c] & ctype_space) != 0)
+      if (c < 256 && (COMPILE_CTYPES(cb)[c] & ctype_space) != 0)
         continue;
 #ifdef SUPPORT_UNICODE
       if (c == CHAR_NEL || (c | 1) == 0x200f || (c | 1) == 0x2029)
@@ -3786,7 +4608,12 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
         while (ptr < ptrend)
         {
           /* For non-fixed-length newline cases, IS_NEWLINE sets cb->nllen. */
-          if (IS_NEWLINE(ptr))
+          if ((cb->nltype != NLTYPE_FIXED)
+                  ? (ptr < ptrend &&
+                     PRIV(is_newline)(compile_sptr_single(ptr), cb->nltype,
+                                      compile_sptr_single(ptrend), &cb->nllen, utf))
+                  : (ptr <= ptrend - cb->nllen && *ptr == cb->nl[0] &&
+                     (cb->nllen == 1 || ptr[1] == cb->nl[1])))
           {
             ptr += cb->nllen;
             break;
@@ -3853,7 +4680,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
       {
         if (ptr[0] == CHAR_ASTERISK) // New alpha assertion format, possibly
         {
-          ok = MAX_255(ptr[1]) && (cb->ctypes[ptr[1]] & ctype_lcletter) != 0;
+          ok = MAX_255(ptr[1]) && (COMPILE_CTYPES(cb)[ptr[1]] & ctype_lcletter) != 0;
         }
         else
         {
@@ -3926,7 +4753,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
 
     case CHAR_BACKSLASH:
       tempptr = ptr;
-      escape = PRIV(check_escape)(&ptr, ptrend, &c, &errorcode, options, xoptions, cb->bracount,
+      escape = compile_check_escape(&ptr, ptrend, &c, &errorcode, options, xoptions, cb->bracount,
                                   FALSE, cb);
       if (errorcode != 0)
       {
@@ -3962,7 +4789,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
 
       else if (escape < 0)
       {
-        offset = (PCRE2_SIZE)(ptr - cb->start_pattern);
+        offset = (PCRE2_SIZE)(ptr - COMPILE_START_PATTERN(cb));
         escape = -escape - 1;
         *parsed_pattern++ = META_BACKREF | (uint32_t)escape;
         if (escape < 10)
@@ -4099,7 +4926,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
 
           if (escape == ESC_g && terminator != CHAR_RIGHT_CURLY_BRACKET)
           {
-            PCRE2_SPTR p = ptr + 1;
+            COMPILE_SPTR_VIEW  p = ptr + 1;
 
             if (read_number(&p, ptrend, cb->bracount, MAX_GROUP_NUMBER, ERR61, &i, &errorcode))
             {
@@ -4193,7 +5020,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
       guarantees that there is a previous item. */
 
     CHECK_QUANTIFIER:
-      if (!prev_okquantifier)
+      if (!prev_okquantifier || prev_parsed_item == NULL)
       {
         errorcode = ERR9;
         goto FAILED;
@@ -4207,7 +5034,12 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
 
       if (*prev_parsed_item == META_ACCEPT)
       {
-        uint32_t *p;
+        COMPILE_U32_VIEW p;
+        if (verbstartptr == NULL)
+        {
+          errorcode = ERR9;
+          goto FAILED;
+        }
         for (p = parsed_pattern - 1; p >= verbstartptr; p--)
           p[1] = p[0];
         *verbstartptr = META_NOCAPTURE;
@@ -4390,6 +5222,11 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
 
           if (class_range_state == RANGE_FORBID_STARTED)
           {
+            if (class_range_forbid_ptr == NULL)
+            {
+              errorcode = ERR50;
+              goto FAILED;
+            }
             ptr = class_range_forbid_ptr;
             errorcode = ERR50;
             goto FAILED;
@@ -4814,7 +5651,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
         else if (c == CHAR_BACKSLASH)
         {
           tempptr = ptr;
-          escape = PRIV(check_escape)(&ptr, ptrend, &c, &errorcode, options, xoptions, cb->bracount,
+          escape = compile_check_escape(&ptr, ptrend, &c, &errorcode, options, xoptions, cb->bracount,
                                       TRUE, cb);
 
           if (errorcode != 0)
@@ -4958,6 +5795,11 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
 
           if (class_range_state == RANGE_FORBID_STARTED)
           {
+            if (class_range_forbid_ptr == NULL)
+            {
+              errorcode = ERR50;
+              goto FAILED;
+            }
             ptr = class_range_forbid_ptr;
             errorcode = ERR50;
             goto FAILED;
@@ -5039,6 +5881,11 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
           }
           else if (class_range_state == RANGE_FORBID_STARTED)
           {
+            if (class_range_forbid_ptr == NULL)
+            {
+              errorcode = ERR50;
+              goto FAILED;
+            }
             ptr = class_range_forbid_ptr;
             errorcode = ERR50;
             goto FAILED;
@@ -5120,7 +5967,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
         with a lower case letter. Checking both ends of the alphabet makes this
         work in all character codes. */
 
-        else if (CHMAX_255(c) && (cb->ctypes[c] & ctype_lcletter) != 0)
+        else if (CHMAX_255(c) && (COMPILE_CTYPES(cb)[c] & ctype_lcletter) != 0)
         {
           uint32_t meta;
 
@@ -5139,7 +5986,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
 
           for (i = 0; i < alascount; i++)
           {
-            if (namelen == alasmeta[i].len && PRIV(strncmp_c8)(name, vn, namelen) == 0)
+            if (namelen == alasmeta[i].len && compile_name_equal_n(name, vn, namelen))
               break;
             vn += alasmeta[i].len + 1;
           }
@@ -5190,10 +6037,11 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
             ptr++;
             *parsed_pattern++ = META_SCS;
 
-            parsed_pattern =
+            COMPILE_U32_NULL_VIEW parsed_next =
                 parse_capture_list(&ptr, ptrend, utf, parsed_pattern, 0, &errorcode, cb);
-            if (parsed_pattern == NULL)
+            if (parsed_next == NULL)
               goto FAILED;
+            parsed_pattern = parsed_next;
             goto POST_ASSERTION;
 
           case META_LOOKBEHIND:
@@ -5219,7 +6067,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
               *parsed_pattern++ = META_ATOMIC;
               if (top_nest == NULL)
               {
-                top_nest = (nest_save *)(cb->start_workspace);
+                top_nest = compile_nest_view_cb(cb);
               }
               else if (++top_nest >= end_nests)
               {
@@ -5265,7 +6113,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
 
           for (i = 0; i < verbcount; i++)
           {
-            if (namelen == verbs[i].len && PRIV(strncmp_c8)(name, vn, namelen) == 0)
+            if (namelen == verbs[i].len && compile_name_equal_n(name, vn, namelen))
               break;
             vn += verbs[i].len + 1;
           }
@@ -5367,7 +6215,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
         nest_depth++;
         if (top_nest == NULL)
         {
-          top_nest = (nest_save *)(cb->start_workspace);
+          top_nest = compile_nest_view_cb(cb);
         }
         else if (++top_nest >= end_nests)
         {
@@ -5545,7 +6393,12 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
           if (*ptr++ == CHAR_RIGHT_PARENTHESIS)
           {
             nest_depth--; // This is not a nested group after all.
-            if (top_nest > (nest_save *)(cb->start_workspace) &&
+            if (top_nest == NULL)
+            {
+              errorcode = ERR14;
+              goto FAILED;
+            }
+            if (top_nest > compile_nest_view_cb(cb) &&
                 (top_nest - 1)->nest_depth == nest_depth)
               top_nest--;
             else
@@ -5661,7 +6514,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
 
       SET_RECURSION:
         *parsed_pattern++ = META_RECURSE | (uint32_t)i;
-        offset = (PCRE2_SIZE)(ptr - cb->start_pattern);
+        offset = (PCRE2_SIZE)(ptr - COMPILE_START_PATTERN(cb));
         /* End of recursive call by number handling */
         goto READ_RECURSION_ARGUMENTS;
 
@@ -5686,10 +6539,11 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
 
         if (ptr < ptrend && *ptr == CHAR_LEFT_PARENTHESIS)
         {
-          parsed_pattern =
-              parse_capture_list(&ptr, ptrend, utf, parsed_pattern, offset, &errorcode, cb);
-          if (parsed_pattern == NULL)
-            goto FAILED;
+            COMPILE_U32_NULL_VIEW parsed_next =
+                parse_capture_list(&ptr, ptrend, utf, parsed_pattern, offset, &errorcode, cb);
+            if (parsed_next == NULL)
+              goto FAILED;
+            parsed_pattern = parsed_next;
         }
 
         if (ptr >= ptrend || *ptr != CHAR_RIGHT_PARENTHESIS)
@@ -5742,7 +6596,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
         if (*ptr != CHAR_RIGHT_PARENTHESIS && !IS_DIGIT(*ptr))
         {
           PCRE2_SIZE calloutlength;
-          PCRE2_SPTR startptr = ptr;
+          COMPILE_SPTR_VIEW  startptr = ptr;
 
           delimiter = 0;
           for (i = 0; PRIV(callout_start_delims)[i] != 0; i++)
@@ -5784,7 +6638,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
           }
 
           *parsed_pattern++ = (uint32_t)calloutlength;
-          offset = (PCRE2_SIZE)(startptr - cb->start_pattern);
+          offset = (PCRE2_SIZE)(startptr - COMPILE_START_PATTERN(cb));
           PUTOFFSET(offset, parsed_pattern);
         }
 
@@ -5822,7 +6676,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
         /* Remember the offset to the next item in the pattern, and set a default
         length. This should get updated after the next item is read. */
 
-        previous_callout[1] = (uint32_t)(ptr - cb->start_pattern);
+        previous_callout[1] = (uint32_t)(ptr - COMPILE_START_PATTERN(cb));
         previous_callout[2] = 0;
         break; // End callout
 
@@ -5879,7 +6733,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
           }
 
           *parsed_pattern++ = META_COND_NUMBER;
-          offset = (PCRE2_SIZE)(ptr - cb->start_pattern - 2);
+          offset = (PCRE2_SIZE)(ptr - COMPILE_START_PATTERN(cb) - 2);
           PUTOFFSET(offset, parsed_pattern);
           *parsed_pattern++ = i;
         }
@@ -6084,7 +6938,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
 
       POST_LOOKBEHIND: // Come from (*plb: (*naplb: and (*nlb:
         *has_lookbehind = TRUE;
-        offset = (PCRE2_SIZE)(ptr - cb->start_pattern - 2);
+        offset = (PCRE2_SIZE)(ptr - COMPILE_START_PATTERN(cb) - 2);
         PUTOFFSET(offset, parsed_pattern);
         ptr += 2;
         /* Fall through */
@@ -6104,7 +6958,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
         {
           if (top_nest == NULL)
           {
-            top_nest = (nest_save *)(cb->start_workspace);
+            top_nest = compile_nest_view_cb(cb);
           }
           else if (++top_nest >= end_nests)
           {
@@ -6169,7 +7023,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
 
         is_dupname = FALSE;
         hash = PRIV(compile_get_hash_from_name)(name, namelen);
-        ng = cb->named_groups;
+        ng = COMPILE_NAMED_GROUPS(cb);
         for (i = 0; i < cb->names_found; i++, ng++)
         {
           if (namelen == ng->length && hash == NAMED_GROUP_GET_HASH(ng) &&
@@ -6190,7 +7044,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
             cb->dupnames = TRUE; // Duplicate names exist
 
             /* The entry represents a duplicate. */
-            name = ng->name;
+            name = compile_sptr_view(ng->name, ng->length);
             namelen = 0;
 
             /* Even duplicated names may refer to the same
@@ -6216,18 +7070,22 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
         if (cb->names_found >= cb->named_group_list_size)
         {
           uint32_t newsize = cb->named_group_list_size * 2;
-          named_group *newspace =
-              cb->cx->memctl.malloc(newsize * sizeof(named_group), cb->cx->memctl.memory_data);
+          COMPILE_NAMED_GROUP_NULL_SINGLE newspace = compile_named_group_from_void(
+              cb->cx->memctl.malloc(newsize * sizeof(named_group), cb->cx->memctl.memory_data));
           if (newspace == NULL)
           {
             errorcode = ERR21;
             goto FAILED;
           }
 
-          memcpy(newspace, cb->named_groups, cb->named_group_list_size * sizeof(named_group));
+          {
+            COMPILE_NAMED_GROUP_VIEW new_view = compile_named_group_view(newspace, newsize);
+            COMPILE_NAMED_GROUP_VIEW old_view = COMPILE_NAMED_GROUPS(cb);
+            memcpy(new_view, old_view, cb->named_group_list_size * sizeof(named_group));
+          }
           if (cb->named_group_list_size > NAMED_GROUP_LIST_SIZE)
-            cb->cx->memctl.free((void *)cb->named_groups, cb->cx->memctl.memory_data);
-          cb->named_groups = newspace;
+            compile_free_named_groups(cb);
+          compile_set_named_groups(cb, newspace);
           cb->named_group_list_size = newsize;
         }
 
@@ -6235,10 +7093,10 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
         if (is_dupname)
           hash |= NAMED_GROUP_IS_DUPNAME;
 
-        cb->named_groups[cb->names_found].name = name;
-        cb->named_groups[cb->names_found].length = (uint16_t)namelen;
-        cb->named_groups[cb->names_found].number = cb->bracount;
-        cb->named_groups[cb->names_found].hash_dup = hash;
+        COMPILE_NAMED_GROUPS(cb)[cb->names_found].name = name;
+        COMPILE_NAMED_GROUPS(cb)[cb->names_found].length = (uint16_t)namelen;
+        COMPILE_NAMED_GROUPS(cb)[cb->names_found].number = cb->bracount;
+        COMPILE_NAMED_GROUPS(cb)[cb->names_found].hash_dup = hash;
         cb->names_found++;
         break;
 
@@ -6299,7 +7157,7 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
 #endif
         }
 
-        if (top_nest == (nest_save *)(cb->start_workspace))
+        if (top_nest == compile_nest_view_cb(cb))
           top_nest = NULL;
         else
           top_nest--;
@@ -6373,7 +7231,7 @@ UNCLOSED_PARENTHESIS:
   /* Come here for all failures. */
 
 FAILED:
-  cb->erroroffset = (PCRE2_SIZE)(ptr - cb->start_pattern);
+  cb->erroroffset = (PCRE2_SIZE)(ptr - COMPILE_START_PATTERN(cb));
   return errorcode;
 
   /* Some errors need to indicate the previous character. */
@@ -6416,8 +7274,8 @@ Arguments:
 Returns:       pointer to the first significant opcode
 */
 
-static const PCRE2_UCHAR *
-first_significant_code(PCRE2_SPTR code, BOOL skipassert)
+static COMPILE_CONST_CODE_VIEW
+first_significant_code(COMPILE_SPTR_VIEW  code, BOOL skipassert)
 {
   for (;;)
   {
@@ -6521,10 +7379,10 @@ Returns:            0 There's been an error, *errorcodeptr is non-zero
 */
 
 static int
-compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codeptr,
-               uint32_t **pptrptr, int *errorcodeptr, uint32_t *firstcuptr,
+compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, COMPILE_CODE_VIEW *codeptr,
+               COMPILE_U32_VIEW *pptrptr, int *errorcodeptr, uint32_t *firstcuptr,
                uint32_t *firstcuflagsptr, uint32_t *reqcuptr, uint32_t *reqcuflagsptr,
-               branch_chain *bcptr, open_capitem *open_caps, compile_block *cb,
+               branch_chain *PCRE2_NULLABLE bcptr, open_capitem *PCRE2_NULLABLE open_caps, compile_block *cb,
                PCRE2_SIZE *lengthptr)
 {
   int bravalue = 0;
@@ -6537,7 +7395,7 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
   uint32_t xoptions = *xoptionsptr; // May change dynamically
   uint32_t firstcu, reqcu;
   uint32_t zeroreqcu, zerofirstcu;
-  uint32_t *pptr = *pptrptr;
+  COMPILE_U32_VIEW pptr = compile_u32_view_cb(*pptrptr, cb);
   uint32_t meta, meta_arg;
   uint32_t firstcuflags, reqcuflags;
   uint32_t zeroreqcuflags, zerofirstcuflags;
@@ -6546,11 +7404,12 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
   depends on the previous value of offset. */
   PCRE2_SIZE offset = 0;
   PCRE2_SIZE length_prevgroup = 0;
-  PCRE2_UCHAR *code = *codeptr;
-  PCRE2_UCHAR *last_code = code;
-  PCRE2_UCHAR *orig_code = code;
-  PCRE2_UCHAR *tempcode;
-  PCRE2_UCHAR *previous = NULL;
+  COMPILE_CODE_VIEW code = compile_code_view_cb(*codeptr, cb);
+  COMPILE_CODE_VIEW workspace = compile_code_view_cb(cb->start_workspace, cb);
+  COMPILE_CODE_VIEW last_code = code;
+  COMPILE_CODE_VIEW orig_code = code;
+  COMPILE_CODE_VIEW tempcode;
+  COMPILE_CODE_NULL_VIEW previous = NULL;
   PCRE2_UCHAR op_previous;
   BOOL groupsetfirstcu = FALSE;
   BOOL had_accept = FALSE;
@@ -6620,7 +7479,7 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
     if (lengthptr != NULL)
     {
       /* LCOV_EXCL_START */
-      if (code >= cb->start_workspace + cb->workspace_size)
+      if (code >= workspace + cb->workspace_size)
       {
         PCRE2_DEBUG_UNREACHABLE();
         *errorcodeptr = ERR52; // Over-ran workspace - internal error
@@ -6630,7 +7489,7 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
       /* LCOV_EXCL_STOP */
 
       if (code >
-          cb->start_workspace + cb->workspace_size - WORK_SIZE_SAFETY_MARGIN) // Check for overrun
+          workspace + cb->workspace_size - WORK_SIZE_SAFETY_MARGIN) // Check for overrun
       {
         *errorcodeptr = ERR86; // Pattern too complicated
         cb->erroroffset = 0;
@@ -6799,7 +7658,7 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
 
       if ((*pptr & CLASS_IS_ECLASS) != 0)
       {
-        if (!PRIV(compile_class_nested)(options, xoptions, &pptr, &code, errorcodeptr, cb,
+        if (!compile_class_nested_view(options, xoptions, &pptr, &code, errorcodeptr, cb,
                                         lengthptr))
           return 0;
         goto CLASS_END_PROCESSING;
@@ -6910,7 +7769,7 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
               d = c;
             else
 #endif
-              d = TABLE_GET(c, cb->fcc, c);
+              d = TABLE_GET(c, COMPILE_FCC(cb), c);
           }
 
           if (c != d && pptr[2] == d)
@@ -6931,11 +7790,12 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
 
       /* Now emit the OP_CLASS/OP_NCLASS/OP_XCLASS/OP_ALLANY opcode. */
 
-      pptr =
-          PRIV(compile_class_not_nested)(options, xoptions, pptr + 1, &code, meta == META_CLASS_NOT,
-                                         NULL, errorcodeptr, cb, lengthptr);
-      if (pptr == NULL)
+      COMPILE_U32_NULL_VIEW class_next =
+          compile_class_not_nested_view(options, xoptions, pptr + 1, &code, meta == META_CLASS_NOT,
+                                        NULL, errorcodeptr, cb, lengthptr);
+      if (class_next == NULL)
         return 0;
+      pptr = class_next;
       PCRE2_ASSERT(*pptr == META_CLASS_END);
 
     CLASS_END_PROCESSING:
@@ -7070,16 +7930,20 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
     case META_OFFSET:
       if (lengthptr != NULL)
       {
-        pptr = PRIV(compile_parse_scan_substr_args)(pptr, errorcodeptr, cb, lengthptr);
-        if (pptr == NULL)
-          return 0;
+        {
+          COMPILE_U32_NULL_SINGLE raw_next = PRIV(compile_parse_scan_substr_args)(
+              compile_u32_single(pptr), errorcodeptr, cb, lengthptr);
+          if (raw_next == NULL)
+            return 0;
+          pptr = compile_u32_view_cb(raw_next, cb);
+        }
         break;
       }
 
       while (TRUE)
       {
         int count, index;
-        named_group *ng;
+        COMPILE_NAMED_GROUP_NULL_VIEW ng;
 
         switch (META_CODE(*pptr))
         {
@@ -7089,7 +7953,7 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
           continue;
 
         case META_CAPTURE_NAME:
-          ng = cb->named_groups + pptr[1];
+          ng = COMPILE_NAMED_GROUPS(cb) + pptr[1];
           pptr += 2;
           count = 0;
           index = 0;
@@ -7145,13 +8009,13 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
       if (lengthptr != NULL)
       {
         uint32_t i;
-        PCRE2_SPTR name;
-        named_group *ng;
-        uint32_t *start_pptr = pptr;
+        COMPILE_SPTR_VIEW  name;
+        COMPILE_NAMED_GROUP_NULL_VIEW ng;
+        COMPILE_U32_VIEW start_pptr = pptr;
         uint32_t length = *(++pptr);
 
         GETPLUSOFFSET(offset, pptr);
-        name = cb->start_pattern + offset;
+        name = COMPILE_START_PATTERN(cb) + offset;
 
         /* In the first pass, the names generated in the pre-pass are available,
         but the main name table has not yet been created. Scan the list of names
@@ -7159,7 +8023,7 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
         this name is duplicated. If it is not duplicated, we can handle it as a
         numerical group. */
 
-        ng = PRIV(compile_find_named_group)(name, length, cb);
+        ng = compile_named_group_null_view(PRIV(compile_find_named_group)(compile_sptr_single(name), length, cb), 1);
 
         if (ng == NULL)
         {
@@ -7224,7 +8088,7 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
         main table in order to get the index and count values. */
 
         start_pptr[0] = meta | 1;
-        start_pptr[1] = (uint32_t)(ng - cb->named_groups);
+        start_pptr[1] = (uint32_t)(ng - COMPILE_NAMED_GROUPS(cb));
 
         /* A duplicated name was found. Note that if an R<digits> name is found
         (META_COND_RNUMBER), it is a reference test, not a recursion test. */
@@ -7235,7 +8099,7 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
         /* Otherwise lengthptr equals to NULL,
         which is the second phase of compilation. */
         int count, index;
-        named_group *ng;
+        COMPILE_NAMED_GROUP_NULL_VIEW ng;
 
         /* Generate code using the data
         collected in the pre-processing phase. */
@@ -7258,7 +8122,7 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
           goto GROUP_PROCESS_NOTE_EMPTY;
         }
 
-        ng = cb->named_groups + pptr[1];
+        ng = COMPILE_NAMED_GROUPS(cb) + pptr[1];
         count = 0; // Values for first pass (avoids compiler warning)
         index = 0;
 
@@ -7462,7 +8326,7 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
 
       if (bravalue == OP_COND && lengthptr == NULL)
       {
-        PCRE2_UCHAR *tc = code;
+        COMPILE_CODE_VIEW tc = code;
         int condcount = 0;
 
         do
@@ -7625,19 +8489,19 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
     case META_RECURSE_BYNAME:
       {
         int count, index;
-        PCRE2_SPTR name;
-        named_group *ng;
+        COMPILE_SPTR_VIEW  name;
+        COMPILE_NAMED_GROUP_NULL_VIEW ng;
         uint32_t length = *(++pptr);
 
         GETPLUSOFFSET(offset, pptr);
-        name = cb->start_pattern + offset;
+        name = COMPILE_START_PATTERN(cb) + offset;
 
         /* In the first pass, the names generated in the pre-pass are available,
         but the main name table has not yet been created. Scan the list of names
         generated in the pre-pass in order to get a number and whether or not
         this name is duplicated. */
 
-        ng = PRIV(compile_find_named_group)(name, length, cb);
+        ng = compile_named_group_null_view(PRIV(compile_find_named_group)(compile_sptr_single(name), length, cb), 1);
 
         if (ng == NULL)
         {
@@ -7743,10 +8607,10 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
 
       else
       {
-        PCRE2_SPTR pp;
+        COMPILE_SPTR_VIEW  pp;
         uint32_t delimiter;
         uint32_t length = pptr[3];
-        PCRE2_UCHAR *callout_string = code + (1 + 4 * LINK_SIZE);
+        COMPILE_CODE_VIEW callout_string = code + (1 + 4 * LINK_SIZE);
 
         code[0] = OP_CALLOUT_STR;
         PUT(code, 1, pptr[1]);             // Offset to next pattern item
@@ -7754,7 +8618,7 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
 
         pptr += 3;
         GETPLUSOFFSET(offset, pptr); // Offset to string in pattern
-        pp = cb->start_pattern + offset;
+        pp = COMPILE_START_PATTERN(cb) + offset;
         delimiter = *callout_string++ = *pp++;
         if (delimiter == CHAR_LEFT_CURLY_BRACKET)
           delimiter = CHAR_RIGHT_CURLY_BRACKET;
@@ -7870,6 +8734,11 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
       /* Save start of previous item, in case we have to move it up in order to
       insert something before it, and remember what it was. */
 
+      if (previous == NULL)
+      {
+        *errorcodeptr = ERR20; // Internal error: quantifier without an item
+        return 0;
+      }
       PCRE2_ASSERT(previous != NULL);
       tempcode = previous;
       op_previous = *previous;
@@ -7900,7 +8769,7 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
 #ifdef MAYBE_UTF_MULTI
         if (utf && NOT_FIRSTCU(code[-1]))
         {
-          PCRE2_UCHAR *lastchar = code - 1;
+          COMPILE_CODE_VIEW lastchar = code - 1;
           BACKCHAR(lastchar);
           mclength = (uint32_t)(code - lastchar);         // Length of UTF character
           memcpy(mcbuffer, lastchar, CU2BYTES(mclength)); // Save the char
@@ -8076,8 +8945,8 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
       case OP_COND:
         {
           int len = (int)(code - previous);
-          PCRE2_UCHAR *bralink = NULL;
-          PCRE2_UCHAR *brazeroptr = NULL;
+          COMPILE_CODE_NULL_VIEW bralink = NULL;
+          COMPILE_CODE_NULL_VIEW brazeroptr = NULL;
 
           if (repeat_max == 1 && repeat_min == 1 && !possessive_quantifier)
             goto END_REPEAT;
@@ -8285,7 +9154,7 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
             {
               int oldlinkoffset;
               int linkoffset = (int)(code - bralink + 1);
-              PCRE2_UCHAR *bra = code - linkoffset;
+              COMPILE_CODE_VIEW bra = code - linkoffset;
               oldlinkoffset = GET(bra, 1);
               bralink = (oldlinkoffset == 0) ? NULL : bralink - oldlinkoffset;
               *code++ = OP_KET;
@@ -8322,8 +9191,8 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
 
           else
           {
-            PCRE2_UCHAR *ketcode = code - 1 - LINK_SIZE;
-            PCRE2_UCHAR *bracode = ketcode - GET(ketcode, 1);
+            COMPILE_CODE_VIEW ketcode = code - 1 - LINK_SIZE;
+            COMPILE_CODE_VIEW bracode = ketcode - GET(ketcode, 1);
 
             /* LCOV_EXCL_START */
             if (*bracode < OP_ONCE)
@@ -8430,7 +9299,7 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
 
         {
           int prop_type, prop_value;
-          PCRE2_UCHAR *oldcode;
+          COMPILE_CODE_VIEW oldcode;
 
           if (repeat_max == 1 && repeat_min == 1)
             goto END_REPEAT;
@@ -8783,14 +9652,19 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
       if (META_CODE(pptr[1]) == META_OFFSET || META_CODE(pptr[1]) == META_CAPTURE_NAME ||
           META_CODE(pptr[1]) == META_CAPTURE_NUMBER)
       {
-        recurse_arguments *args;
+        COMPILE_RECURSE_NULL_SINGLE args;
 
         if (lengthptr != NULL)
         {
           if (!PRIV(compile_parse_recurse_args)(pptr, offset, errorcodeptr, cb))
             return 0;
 
-          args = (recurse_arguments *)cb->last_data;
+          args = compile_recurse_from_data(cb->last_data);
+          if (args == NULL)
+          {
+            *errorcodeptr = ERR15;
+            return 0;
+          }
 
           /* After duplicates are removed, args->size is at most 65536.
           Both recursion items are non-quantifiers, so the loop has already
@@ -8804,13 +9678,16 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
         }
         else
         {
-          uint16_t *current, *end;
-
-          args = (recurse_arguments *)cb->first_data;
+          args = compile_recurse_from_data(cb->first_data);
+          if (args == NULL)
+          {
+            *errorcodeptr = ERR15;
+            return 0;
+          }
           PCRE2_ASSERT(args != NULL && args->header.type == CDATA_RECURSE_ARGS);
 
-          current = (uint16_t *)(args + 1);
-          end = current + args->size;
+          COMPILE_U16_VIEW current = compile_recurse_args_view(args);
+          COMPILE_U16_VIEW end = current + args->size;
           PCRE2_ASSERT(end > current);
 
           do
@@ -8823,7 +9700,7 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
           length_prevgroup += (args->size * (1 + IMM2_SIZE));
           pptr += args->skip_size;
           cb->first_data = args->header.next;
-          cb->cx->memctl.free(args, cb->cx->memctl.memory_data);
+          compile_free_recurse_args(args, cb);
         }
       }
 
@@ -9175,20 +10052,21 @@ Returns:            0 There has been an error
 */
 
 static int
-compile_regex(uint32_t options, uint32_t xoptions, PCRE2_UCHAR **codeptr, uint32_t **pptrptr,
+compile_regex(uint32_t options, uint32_t xoptions, COMPILE_CODE_VIEW *codeptr, COMPILE_U32_VIEW *pptrptr,
               int *errorcodeptr, uint32_t skipunits, uint32_t *firstcuptr,
               uint32_t *firstcuflagsptr, uint32_t *reqcuptr, uint32_t *reqcuflagsptr,
-              branch_chain *bcptr, open_capitem *open_caps, compile_block *cb,
+              branch_chain *PCRE2_NULLABLE bcptr, open_capitem *PCRE2_NULLABLE open_caps, compile_block *cb,
               PCRE2_SIZE *lengthptr)
 {
-  PCRE2_UCHAR *code = *codeptr;
-  PCRE2_UCHAR *last_branch = code;
-  PCRE2_UCHAR *start_bracket = code;
+  COMPILE_CODE_VIEW code = compile_code_view_cb(*codeptr, cb);
+  COMPILE_CODE_VIEW workspace = compile_code_view_cb(cb->start_workspace, cb);
+  COMPILE_CODE_VIEW last_branch = code;
+  COMPILE_CODE_VIEW start_bracket = code;
   BOOL lookbehind;
   open_capitem capitem;
   int capnumber = 0;
   int okreturn = 1;
-  uint32_t *pptr = *pptrptr;
+  COMPILE_U32_VIEW pptr = compile_u32_view_cb(*pptrptr, cb);
   uint32_t firstcu, reqcu;
   uint32_t lookbehindlength;
   uint32_t lookbehindminlength;
@@ -9208,8 +10086,8 @@ compile_regex(uint32_t options, uint32_t xoptions, PCRE2_UCHAR **codeptr, uint32
 
   /* Miscellaneous initialization */
 
-  bc.outer = bcptr;
-  bc.current_branch = code;
+  compile_set_branch_outer(&bc, bcptr);
+  bc.current_branch = compile_code_single(code);
 
   firstcu = reqcu = 0;
   firstcuflags = reqcuflags = REQ_UNSET;
@@ -9248,7 +10126,7 @@ compile_regex(uint32_t options, uint32_t xoptions, PCRE2_UCHAR **codeptr, uint32
   {
     capnumber = GET2(code, 1 + LINK_SIZE);
     capitem.number = capnumber;
-    capitem.next = open_caps;
+    compile_set_capitem_next(&capitem, open_caps);
     capitem.assert_depth = cb->assert_depth;
     open_caps = &capitem;
   }
@@ -9450,7 +10328,8 @@ compile_regex(uint32_t options, uint32_t xoptions, PCRE2_UCHAR **codeptr, uint32
     {
       *code = OP_ALT;
       PUT(code, 1, (int)(code - last_branch));
-      bc.current_branch = last_branch = code;
+      last_branch = code;
+      bc.current_branch = compile_code_single(last_branch);
       code += 1 + LINK_SIZE;
     }
 
@@ -9513,12 +10392,12 @@ Returns:     TRUE or FALSE
 */
 
 static BOOL
-is_anchored(PCRE2_SPTR code, uint32_t bracket_map, compile_block *cb, int atomcount, BOOL inassert,
+is_anchored(COMPILE_SPTR_VIEW  code, uint32_t bracket_map, compile_block *cb, int atomcount, BOOL inassert,
             BOOL dotstar_anchor)
 {
   do
   {
-    PCRE2_SPTR scode = first_significant_code(code + PRIV(OP_lengths)[*code], FALSE);
+    COMPILE_SPTR_VIEW  scode = first_significant_code(code + PRIV(OP_lengths)[*code], FALSE);
     int op = *scode;
 
     /* Non-capturing brackets */
@@ -9618,12 +10497,12 @@ Returns:         TRUE or FALSE
 */
 
 static BOOL
-is_startline(PCRE2_SPTR code, unsigned int bracket_map, compile_block *cb, int atomcount,
+is_startline(COMPILE_SPTR_VIEW  code, unsigned int bracket_map, compile_block *cb, int atomcount,
              BOOL inassert, BOOL dotstar_anchor)
 {
   do
   {
-    PCRE2_SPTR scode = first_significant_code(code + PRIV(OP_lengths)[*code], FALSE);
+    COMPILE_SPTR_VIEW  scode = first_significant_code(code + PRIV(OP_lengths)[*code], FALSE);
     int op = *scode;
 
     /* If we are at the start of a conditional assertion group, *both* the
@@ -9743,8 +10622,8 @@ Arguments:
 Returns:      pointer to the opcode for OP_RECURSE, or NULL if not found
 */
 
-static PCRE2_UCHAR *
-find_recurse(PCRE2_UCHAR *code, BOOL utf)
+static COMPILE_CODE_NULL_VIEW
+find_recurse(COMPILE_CODE_VIEW code, BOOL utf)
 {
   for (;;)
   {
@@ -9910,7 +10789,7 @@ Returns:     the fixed first code unit, or 0 with REQ_NONE in flags
 */
 
 static uint32_t
-find_firstassertedcu(PCRE2_SPTR code, uint32_t *flags, uint32_t inassert)
+find_firstassertedcu(COMPILE_SPTR_VIEW  code, uint32_t *flags, uint32_t inassert)
 {
   uint32_t c = 0;
   uint32_t cflags = REQ_NONE;
@@ -9923,7 +10802,7 @@ find_firstassertedcu(PCRE2_SPTR code, uint32_t *flags, uint32_t inassert)
     int xl = (*code == OP_CBRA || *code == OP_SCBRA || *code == OP_CBRAPOS || *code == OP_SCBRAPOS)
                  ? IMM2_SIZE
                  : 0;
-    PCRE2_SPTR scode = first_significant_code(code + 1 + LINK_SIZE + xl, TRUE);
+    COMPILE_SPTR_VIEW  scode = first_significant_code(code + 1 + LINK_SIZE + xl, TRUE);
     PCRE2_UCHAR op = *scode;
 
     switch (op)
@@ -10052,8 +10931,8 @@ Returns:     new value of pptr
                or for an unknown meta value - likewise
 */
 
-static uint32_t *
-parsed_skip(uint32_t *pptr, uint32_t skiptype)
+static COMPILE_U32_VIEW
+parsed_skip(COMPILE_U32_VIEW pptr, uint32_t skiptype)
 {
   uint32_t nestlevel = 0;
   uint32_t class_nestlevel = 0;
@@ -10075,7 +10954,11 @@ parsed_skip(uint32_t *pptr, uint32_t skiptype)
       /* LCOV_EXCL_START */
     case META_END:
       PCRE2_DEBUG_UNREACHABLE();
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+      return pptr;
+#else
       return NULL;
+#endif
       /* LCOV_EXCL_STOP */
 
       /* The data for these items is variable in length. */
@@ -10150,7 +11033,11 @@ parsed_skip(uint32_t *pptr, uint32_t skiptype)
 
     meta = (meta >> 16) & 0x7fff;
     if (meta >= sizeof(meta_extra_lengths))
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+      return pptr;
+#else
       return NULL;
+#endif
     pptr += meta_extra_lengths[meta];
   }
 
@@ -10184,10 +11071,10 @@ Returns:      the maximum group length or a negative number
 */
 
 static int
-get_grouplength(uint32_t **pptrptr, int *minptr, BOOL isinline, int *errcodeptr, int *lcptr,
-                int group, parsed_recurse_check *recurses, compile_block *cb)
+get_grouplength(COMPILE_U32_VIEW *pptrptr, int *minptr, BOOL isinline, int *errcodeptr, int *lcptr,
+                int group, parsed_recurse_check *PCRE2_NULLABLE recurses, compile_block *cb)
 {
-  uint32_t *gi = cb->groupinfo + 2 * group;
+   COMPILE_U32_VIEW gi = compile_u32_view(cb->groupinfo, 2 * (cb->bracount + 1)) + 2 * group;
   int branchlength, branchminlength;
   int grouplength = -1;
   int groupminlength = INT_MAX;
@@ -10264,15 +11151,15 @@ Returns:      the maximum length, or a negative value on error
 */
 
 static int
-get_branchlength(uint32_t **pptrptr, int *minptr, int *errcodeptr, int *lcptr,
-                 parsed_recurse_check *recurses, compile_block *cb)
+get_branchlength(COMPILE_U32_VIEW *pptrptr, int *minptr, int *errcodeptr, int *lcptr,
+                 parsed_recurse_check *PCRE2_NULLABLE recurses, compile_block *cb)
 {
   int branchlength = 0;
   int branchminlength = 0;
   int grouplength, groupminlength;
   uint32_t lastitemlength = 0;
   uint32_t lastitemminlength = 0;
-  uint32_t *pptr = *pptrptr;
+  COMPILE_U32_VIEW pptr = compile_u32_view_cb(*pptrptr, cb);
   PCRE2_SIZE offset;
   parsed_recurse_check this_recurse;
 
@@ -10291,7 +11178,8 @@ get_branchlength(uint32_t **pptrptr, int *minptr, int *errcodeptr, int *lcptr,
   for (;; pptr++)
   {
     parsed_recurse_check *r;
-    uint32_t *gptr, *gptrend;
+    COMPILE_U32_VIEW gptr;
+    COMPILE_U32_NULL_VIEW gptrend;
     uint32_t escape;
     uint32_t min, max;
     uint32_t group = 0;
@@ -10460,15 +11348,15 @@ get_branchlength(uint32_t **pptrptr, int *minptr, int *errcodeptr, int *lcptr,
 
       case META_RECURSE_BYNAME:
         {
-          PCRE2_SPTR name;
+          COMPILE_SPTR_VIEW  name;
           BOOL is_dupname = FALSE;
-          named_group *ng;
+          COMPILE_NAMED_GROUP_NULL_VIEW ng;
           uint32_t meta_code = META_CODE(*pptr);
           uint32_t length = *(++pptr);
 
           GETPLUSOFFSET(offset, pptr);
-          name = cb->start_pattern + offset;
-          ng = PRIV(compile_find_named_group)(name, length, cb);
+          name = COMPILE_START_PATTERN(cb) + offset;
+          ng = compile_named_group_null_view(PRIV(compile_find_named_group)(compile_sptr_single(name), length, cb), 1);
 
           if (ng == NULL)
           {
@@ -10526,7 +11414,7 @@ get_branchlength(uint32_t **pptrptr, int *minptr, int *errcodeptr, int *lcptr,
 
         if (group == 0)
           goto ISNOTFIXED; // Local recursion
-        for (gptr = cb->parsed_pattern; *gptr != META_END; gptr++)
+        for (gptr = compile_u32_view_cb(cb->parsed_pattern, cb); *gptr != META_END; gptr++)
         {
           if (META_CODE(*gptr) == META_BIGVALUE)
             gptr++;
@@ -10543,12 +11431,12 @@ get_branchlength(uint32_t **pptrptr, int *minptr, int *errcodeptr, int *lcptr,
         if (pptr > gptr && pptr < gptrend)
           goto ISNOTFIXED; // Local recursion
         for (r = recurses; r != NULL; r = r->prev)
-          if (r->groupptr == gptr)
+          if (r->groupptr == compile_u32_single(gptr))
             break;
         if (r != NULL)
           goto ISNOTFIXED; // Mutual recursion
-        this_recurse.prev = recurses;
-        this_recurse.groupptr = gptr;
+        compile_set_recurse_prev(&this_recurse, recurses);
+        this_recurse.groupptr = compile_u32_single(gptr);
 
         /* We do not need to know the position of the end of the group, that is,
         gptr is not used after the call to get_grouplength(). Setting the second
@@ -10721,12 +11609,12 @@ Returns:      TRUE if all is well
 */
 
 static BOOL
-set_lookbehind_lengths(uint32_t **pptrptr, int *errcodeptr, int *lcptr,
-                       parsed_recurse_check *recurses, compile_block *cb)
+set_lookbehind_lengths(COMPILE_U32_VIEW *pptrptr, int *errcodeptr, int *lcptr,
+                       parsed_recurse_check *PCRE2_NULLABLE recurses, compile_block *cb)
 {
   PCRE2_SIZE offset;
-  uint32_t *bptr = *pptrptr;
-  uint32_t *gbptr = bptr;
+  COMPILE_U32_VIEW bptr = *pptrptr;
+  COMPILE_U32_VIEW gbptr = bptr;
   int maxlength = 0;
   int minlength = INT_MAX;
   BOOL variable = FALSE;
@@ -10819,7 +11707,7 @@ Returns:    0 on success, or an errorcode (cb->erroroffset will be set)
 */
 
 static int
-check_lookbehinds(uint32_t *pptr, uint32_t **retptr, parsed_recurse_check *recurses,
+check_lookbehinds(COMPILE_U32_VIEW pptr, COMPILE_U32_VIEW *PCRE2_NULLABLE retptr, parsed_recurse_check *PCRE2_NULLABLE recurses,
                   compile_block *cb, int *lcptr)
 {
   int errorcode = 0;
@@ -11001,23 +11889,25 @@ Returns:        pointer to compiled data block, or NULL on error,
                 with errorcode and erroroffset set
 */
 
-PCRE2_EXP_DEFN pcre2_code *PCRE2_CALL_CONVENTION
-pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *errorptr,
+PCRE2_EXP_DEFN pcre2_code *PCRE2_OWNED PCRE2_NULLABLE PCRE2_CALL_CONVENTION
+pcre2_compile(PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE pattern, PCRE2_SIZE patlen, uint32_t options, int *errorptr,
               PCRE2_SIZE *erroroffset, pcre2_compile_context *ccontext)
 {
   BOOL utf;                    // Set TRUE for UTF mode
   BOOL ucp;                    // Set TRUE for UCP mode
   BOOL has_lookbehind = FALSE; // Set TRUE if a lookbehind is found
   BOOL zero_terminated;        // Set TRUE for zero-terminated pattern
-  pcre2_real_code *re = NULL;  // What we will return
+  COMPILE_PCRE_CODE_NULL_SINGLE re = NULL;  // What we will return
   compile_block cb;            // "Static" compile-time data
-  const uint8_t *tables;       // Char tables base pointer
+  COMPILE_CONST_U8_SINGLE tables_raw;
+  COMPILE_CONST_U8_VIEW tables;       // Char tables base pointer
 
   PCRE2_UCHAR null_str[1] = { 0xcd }; // Dummy for handling null inputs
-  PCRE2_UCHAR *code;                  // Current pointer in compiled code
-  PCRE2_UCHAR *codestart;             // Start of compiled code
-  PCRE2_SPTR ptr;                     // Current pointer in pattern
-  uint32_t *pptr;                     // Current pointer in parsed pattern
+  COMPILE_CODE_VIEW code;                  // Current pointer in compiled code
+  COMPILE_CODE_VIEW codestart;             // Start of compiled code
+  COMPILE_SPTR_VIEW  ptr;                     // Current pointer in pattern
+  COMPILE_SPTR_VIEW  pattern_view;            // Resolved pattern buffer
+  COMPILE_U32_VIEW pptr;                     // Current pointer in parsed pattern
 
   PCRE2_SIZE length = 1;         // Allow for final END opcode
   PCRE2_SIZE usedlength;         // Actual length used
@@ -11054,7 +11944,8 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
   It needs to be 16-bit aligned for the preliminary parsing scan. */
 
   uint32_t c16workspace[C16_WORK_SIZE];
-  PCRE2_UCHAR *cworkspace = (PCRE2_UCHAR *)c16workspace;
+  COMPILE_CODE_VIEW cworkspace = compile_code_view_from_void(
+      c16workspace, (C16_WORK_SIZE * sizeof(uint16_t)) / sizeof(PCRE2_UCHAR));
 
 
   /* -------------- Check arguments and set up the pattern ----------------- */
@@ -11085,6 +11976,7 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
     if (patlen == 0)
     {
       pattern = null_str;
+      patlen = patlen;
     }
     else
     {
@@ -11124,8 +12016,11 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
   PCRE2_ZERO_TERMINATED. Check for an overlong pattern. */
 
   if ((zero_terminated = (patlen == PCRE2_ZERO_TERMINATED)))
-    patlen = PRIV(strlen)(pattern);
+  {
+    patlen = compile_strlen(pattern);
+  }
   (void)zero_terminated; // Silence compiler; only used if Valgrind enabled
+  pattern_view = compile_pattern_view(pattern, patlen);
 
   if (patlen > ccontext->max_pattern_length)
   {
@@ -11151,18 +12046,19 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
 
   /* ------------ Initialize the "static" compile data -------------- */
 
-  tables = (ccontext->tables != NULL) ? ccontext->tables : PRIV(default_tables);
+  tables_raw = (ccontext->tables != NULL) ? ccontext->tables : PRIV(default_tables);
+  tables = compile_const_u8_view(tables_raw, TABLES_LENGTH);
 
-  cb.lcc = tables + lcc_offset;     // Individual
-  cb.fcc = tables + fcc_offset;     //   character
-  cb.cbits = tables + cbits_offset; //      tables
-  cb.ctypes = tables + ctypes_offset;
+  cb.lcc = compile_const_u8_single(tables + lcc_offset);     // Individual
+  cb.fcc = compile_const_u8_single(tables + fcc_offset);     //   character
+  cb.cbits = compile_const_u8_single(tables + cbits_offset); //      tables
+  cb.ctypes = compile_const_u8_single(tables + ctypes_offset);
 
   cb.assert_depth = 0;
   cb.bracount = 0;
   cb.cx = ccontext;
   cb.dupnames = FALSE;
-  cb.end_pattern = pattern + patlen;
+  cb.end_pattern = compile_sptr_single(pattern_view + patlen);
   cb.erroroffset = 0;
   cb.external_flags = 0;
   cb.external_options = options;
@@ -11173,19 +12069,21 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
   cb.max_lookbehind = 0;                              // Max encountered
   cb.max_varlookbehind = ccontext->max_varlookbehind; // Limit
   cb.name_entry_size = 0;
-  cb.name_table = NULL;
+  compile_clear_name_table(&cb);
   cb.named_groups = named_groups;
   cb.named_group_list_size = NAMED_GROUP_LIST_SIZE;
   cb.names_found = 0;
   cb.parens_depth = 0;
   cb.parsed_pattern = stack_parsed_pattern;
   cb.req_varyopt = 0;
-  cb.start_code = cworkspace;
-  cb.start_pattern = pattern;
-  cb.start_workspace = cworkspace;
+  cb.start_code = compile_code_single(cworkspace);
+  cb.start_pattern = compile_sptr_single(pattern_view);
+  cb.start_workspace = compile_code_single(cworkspace);
   cb.workspace_size = COMPILE_WORK_SIZE;
-  cb.first_data = NULL;
-  cb.last_data = NULL;
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  cb.end_code = compile_code_single(cworkspace + cb.workspace_size);
+#endif
+  compile_clear_compile_data(&cb);
 #ifdef SUPPORT_WIDE_CHARS
   cb.char_lists_size = 0;
 #endif
@@ -11221,11 +12119,11 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
 
 #ifdef SUPPORT_VALGRIND
   if (zero_terminated)
-    VALGRIND_MAKE_MEM_NOACCESS(pattern + patlen, CU2BYTES(1));
+    VALGRIND_MAKE_MEM_NOACCESS(pattern_view + patlen, CU2BYTES(1));
 #endif
 
   xoptions = ccontext->extra_options;
-  ptr = pattern;
+  ptr = pattern_view;
   skipatstart = 0;
 
   if ((options & PCRE2_LITERAL) == 0)
@@ -11369,7 +12267,7 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
     }
 
     if ((options & PCRE2_NO_UTF_CHECK) == 0 &&
-        (errorcode = PRIV(valid_utf)(pattern, patlen, erroroffset)) != 0)
+        (errorcode = PRIV(valid_utf)(compile_sptr_single(pattern_view), patlen, erroroffset)) != 0)
       goto HAD_ERROR; // Offset was set by valid_utf()
 
 #if PCRE2_CODE_UNIT_WIDTH == 16
@@ -11492,7 +12390,7 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
 
   /* Add in the main parsed pattern upper bound. */
 
-  PCRE2_SIZE max_parsed_size = max_parsed_pattern(ptr, cb.end_pattern, utf, options);
+  PCRE2_SIZE max_parsed_size = max_parsed_pattern(ptr, compile_sptr_view_to(cb.end_pattern, cb.end_pattern), utf, options);
   if (max_parsed_size > PCRE2_SIZE_MAX - parsed_size_needed)
   {
     *errorptr = ERR20;
@@ -11509,8 +12407,8 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
       goto EXIT;
     }
 
-    uint32_t *heap_parsed_pattern = ccontext->memctl.malloc(parsed_size_needed * sizeof(uint32_t),
-                                                            ccontext->memctl.memory_data);
+    COMPILE_U32_NULL_SINGLE heap_parsed_pattern = compile_u32_from_void(
+        ccontext->memctl.malloc(parsed_size_needed * sizeof(uint32_t), ccontext->memctl.memory_data));
     if (heap_parsed_pattern == NULL)
     {
       *errorptr = ERR21;
@@ -11520,7 +12418,8 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
     cb.parsed_pattern = heap_parsed_pattern;
   }
 
-  cb.parsed_pattern_end = cb.parsed_pattern + parsed_size_needed;
+  cb.parsed_pattern_end = compile_u32_single(
+      compile_u32_view(cb.parsed_pattern, parsed_size_needed) + parsed_size_needed);
 
   /* Do the parsing scan. */
 
@@ -11543,8 +12442,9 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
     int loopcount = 0;
     if (cb.bracount >= GROUPINFO_DEFAULT_SIZE / 2)
     {
-      cb.groupinfo = ccontext->memctl.malloc((2 * (cb.bracount + 1)) * sizeof(uint32_t),
-                                             ccontext->memctl.memory_data);
+      compile_set_groupinfo(&cb, compile_u32_from_void(
+          ccontext->memctl.malloc((2 * (cb.bracount + 1)) * sizeof(uint32_t),
+                                 ccontext->memctl.memory_data)));
       if (cb.groupinfo == NULL)
       {
         errorcode = ERR21;
@@ -11553,8 +12453,9 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
       }
     }
 
-    memset(cb.groupinfo, 0, (2 * cb.bracount + 1) * sizeof(uint32_t));
-    errorcode = check_lookbehinds(cb.parsed_pattern, NULL, NULL, &cb, &loopcount);
+    memset(compile_u32_view(cb.groupinfo, 2 * cb.bracount + 1), 0,
+           (2 * cb.bracount + 1) * sizeof(uint32_t));
+    errorcode = check_lookbehinds(compile_u32_view_cb(cb.parsed_pattern, &cb), NULL, NULL, &cb, &loopcount);
     if (errorcode != 0)
       goto HAD_CB_ERROR;
   }
@@ -11570,7 +12471,7 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
 
 #ifdef DEBUG_SHOW_CAPTURES
   {
-    named_group *ng = cb.named_groups;
+    COMPILE_NAMED_GROUP_NULL_VIEW ng = COMPILE_NAMED_GROUPS(&cb);
     fprintf(stderr, "+++Captures: %d\n", cb.bracount);
     for (i = 0; i < cb.names_found; i++, ng++)
     {
@@ -11592,7 +12493,7 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
   because the options may change as the pattern is processed. */
 
   cb.erroroffset = patlen; // For any subsequent errors that do not set it
-  pptr = cb.parsed_pattern;
+  pptr = compile_u32_view_cb(cb.parsed_pattern, &cb);
   code = cworkspace;
   *code = OP_BRA;
 
@@ -11682,7 +12583,7 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
 
   re_blocksize += sizeof(pcre2_real_code);
 
-  re = (pcre2_real_code *)ccontext->memctl.malloc(re_blocksize, ccontext->memctl.memory_data);
+  re = compile_code_from_void(ccontext->memctl.malloc(re_blocksize, ccontext->memctl.memory_data));
   if (re == NULL)
   {
     errorcode = ERR21;
@@ -11691,8 +12592,8 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
   }
 
   re->memctl = ccontext->memctl;
-  re->tables = tables;
-  re->executable_jit = NULL;
+  re->tables = compile_const_u8_single(tables);
+  compile_clear_jit(re);
   memset(re->start_bitmap, 0, 32 * sizeof(uint8_t));
   re->blocksize = re_blocksize;
   re->code_start = re_blocksize - CU2BYTES(length);
@@ -11721,12 +12622,13 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
 
   size_t re_padding_offset =
       offsetof(pcre2_real_code, optimization_flags) + sizeof(re->optimization_flags);
-  memset((char *)re + re_padding_offset, 0xcd, sizeof(pcre2_real_code) - re_padding_offset);
+  memset(compile_u8_view_at(re, re_padding_offset, sizeof(pcre2_real_code) - re_padding_offset),
+         0xcd, sizeof(pcre2_real_code) - re_padding_offset);
 
   /* The basic block is immediately followed by the name table, and the compiled
   code follows after that. */
 
-  codestart = (PCRE2_UCHAR *)((uint8_t *)re + re->code_start);
+  codestart = compile_code_view_at(re, re->code_start);
 
   /* Update the compile data block for the actual compile. The starting points of
   the name/number translation table and of the code are passed around in the
@@ -11736,8 +12638,11 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
   cb.parens_depth = 0;
   cb.assert_depth = 0;
   cb.lastcapture = 0;
-  cb.name_table = (PCRE2_UCHAR *)((uint8_t *)re + sizeof(pcre2_real_code));
-  cb.start_code = codestart;
+  cb.name_table = compile_code_single(compile_code_view_at(re, sizeof(pcre2_real_code)));
+  cb.start_code = compile_code_single(codestart);
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  cb.end_code = compile_code_single(compile_code_view_at(re, re_blocksize));
+#endif
   cb.req_varyopt = 0;
   cb.had_accept = FALSE;
   cb.had_pruneorskip = FALSE;
@@ -11751,7 +12656,7 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
 
   if (cb.names_found > 0)
   {
-    named_group *ng = cb.named_groups;
+    COMPILE_NAMED_GROUP_NULL_VIEW ng = COMPILE_NAMED_GROUPS(&cb);
     uint32_t tablecount = 0;
 
     /* Length 0 represents duplicates, and they have already been handled. */
@@ -11765,14 +12670,15 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
   /* The padding bytes (if any) after the name table must be initialized, as they are
   visible via serialisation. */
 
-  memset((char *)re + sizeof(pcre2_real_code) + name_table_size, 0xcd, name_table_padding);
+  memset(compile_u8_view_at(re, sizeof(pcre2_real_code) + name_table_size, name_table_padding),
+         0xcd, name_table_padding);
 
   /* Set up a starting, non-extracting bracket, then compile the expression. On
   error, errorcode will be set non-zero, so we don't need to look at the result
   of the function here. */
 
-  pptr = cb.parsed_pattern;
-  code = (PCRE2_UCHAR *)codestart;
+  pptr = compile_u32_view_cb(cb.parsed_pattern, &cb);
+  code = codestart;
   *code = OP_BRA;
   regexrc = compile_regex(re->overall_options, re->extra_options, &code, &pptr, &errorcode, 0,
                           &firstcu, &firstcuflags, &reqcu, &reqcuflags, NULL, NULL, &cb, NULL);
@@ -11819,8 +12725,8 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
 
   if (errorcode == 0 && cb.had_recurse)
   {
-    PCRE2_UCHAR *rcode;
-    PCRE2_SPTR rgroup;
+    COMPILE_CODE_NULL_VIEW rcode;
+    COMPILE_SPTR_NULL_VIEW  rgroup;
     unsigned int ccount = 0;
     int start = RSCAN_CACHE_SIZE;
     recurse_cache rc[RSCAN_CACHE_SIZE];
@@ -11837,13 +12743,13 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
       }
       else
       {
-        PCRE2_SPTR search_from = codestart;
+        COMPILE_SPTR_VIEW  search_from = codestart;
         rgroup = NULL;
         for (i = 0, p = start; i < ccount; i++, p = (p + 1) & 7)
         {
           if (groupnumber == rc[p].groupnumber)
           {
-            rgroup = rc[p].group;
+            rgroup = compile_sptr_view(rc[p].group, 1);
             break;
           }
 
@@ -11852,12 +12758,12 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
           previously found groups. */
 
           if (groupnumber > rc[p].groupnumber)
-            search_from = rc[p].group;
+            search_from = compile_sptr_view(rc[p].group, 1);
         }
 
         if (rgroup == NULL)
         {
-          rgroup = PRIV(find_bracket)(search_from, utf, groupnumber);
+          rgroup = compile_sptr_null_view(PRIV(find_bracket)(compile_sptr_single(search_from), utf, groupnumber), 1);
           /* LCOV_EXCL_START */
           if (rgroup == NULL)
           {
@@ -11870,7 +12776,7 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
           if (--start < 0)
             start = RSCAN_CACHE_SIZE - 1;
           rc[start].groupnumber = groupnumber;
-          rc[start].group = rgroup;
+          rc[start].group = compile_sptr_single(rgroup);
           if (ccount < RSCAN_CACHE_SIZE)
             ccount++;
         }
@@ -11892,12 +12798,12 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
   auto-possessified. The function overwrites the appropriate opcode values, so
   the type of the pointer must be cast. NOTE: the intermediate variable "temp" is
   used in this code because at least one compiler gives a warning about loss of
-  "const" attribute if the cast (PCRE2_UCHAR *)codestart is used directly in the
+  "const" attribute if the cast (COMPILE_CODE_VIEW )codestart is used directly in the
   function call. */
 
   if (errorcode == 0 && (optim_flags & PCRE2_OPTIM_AUTO_POSSESS) != 0)
   {
-    PCRE2_UCHAR *temp = (PCRE2_UCHAR *)codestart;
+    COMPILE_CODE_VIEW temp = (COMPILE_CODE_VIEW )codestart;
     int possessify_rc = PRIV(auto_possessify)(temp, &cb);
     /* LCOV_EXCL_START */
     if (possessify_rc != 0)
@@ -11974,7 +12880,7 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
       {
         if (firstcu < 128 || (!utf && !ucp && firstcu < 255))
         {
-          if (cb.fcc[firstcu] != firstcu)
+          if (COMPILE_FCC(&cb)[firstcu] != firstcu)
             re->flags |= PCRE2_FIRSTCASELESS;
         }
 
@@ -12043,7 +12949,7 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
         {
           if (reqcu < 128 || (!utf && !ucp && reqcu < 255))
           {
-            if (cb.fcc[reqcu] != reqcu)
+            if (COMPILE_FCC(&cb)[reqcu] != reqcu)
               re->flags |= PCRE2_LASTCASELESS;
           }
 #ifdef SUPPORT_UNICODE
@@ -12100,12 +13006,12 @@ pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options, int *erro
 EXIT:
 #ifdef SUPPORT_VALGRIND
   if (zero_terminated)
-    VALGRIND_MAKE_MEM_DEFINED(pattern + patlen, CU2BYTES(1));
+    VALGRIND_MAKE_MEM_DEFINED(pattern_view + patlen, CU2BYTES(1));
 #endif
   if (cb.parsed_pattern != stack_parsed_pattern)
     ccontext->memctl.free(cb.parsed_pattern, ccontext->memctl.memory_data);
   if (cb.named_group_list_size > NAMED_GROUP_LIST_SIZE)
-    ccontext->memctl.free((void *)cb.named_groups, ccontext->memctl.memory_data);
+    compile_free_named_groups(&cb);
   if (cb.groupinfo != stack_groupinfo)
     ccontext->memctl.free((void *)cb.groupinfo, ccontext->memctl.memory_data);
 
@@ -12118,26 +13024,26 @@ EXIT:
   an offset is available in the parsed pattern. */
 
 HAD_CB_ERROR:
-  ptr = pattern + cb.erroroffset;
+  ptr = pattern_view + cb.erroroffset;
 
 HAD_EARLY_ERROR:
   /* Ensure we don't return out-of-range erroroffset. */
-  PCRE2_ASSERT(ptr >= pattern);
-  PCRE2_ASSERT(ptr <= (pattern + patlen));
+  PCRE2_ASSERT(ptr >= pattern_view);
+  PCRE2_ASSERT(ptr <= (pattern_view + patlen));
   /* Ensure that the erroroffset never slices a UTF-encoded character in half.
   If the input is invalid, then we return an offset just before the first invalid
   character, so the text to the left of the offset must always be valid. */
 #if defined PCRE2_DEBUG && defined SUPPORT_UNICODE
-  if (ptr > pattern && utf)
+  if (ptr > pattern_view && utf)
   {
-    PCRE2_SPTR prev = ptr - 1;
+    COMPILE_SPTR_VIEW  prev = ptr - 1;
     PCRE2_SIZE dummyoffset;
     BACKCHAR(prev);
-    PCRE2_ASSERT(prev >= pattern);
+    PCRE2_ASSERT(prev >= pattern_view);
     PCRE2_ASSERT(PRIV(valid_utf)(prev, ptr - prev, &dummyoffset) == 0);
   }
 #endif
-  *erroroffset = ptr - pattern;
+  *erroroffset = ptr - pattern_view;
 
 HAD_ERROR:
   *errorptr = errorcode;
@@ -12150,7 +13056,7 @@ HAD_ERROR:
     do
     {
       compile_data *next_data = current_data->next;
-      cb.cx->memctl.free(current_data, cb.cx->memctl.memory_data);
+      compile_free_compile_data(current_data, &cb);
       current_data = next_data;
     } while (current_data != NULL);
   }

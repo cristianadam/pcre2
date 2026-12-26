@@ -81,10 +81,64 @@ enum {
 #define UCD_MAPSIZE  (ucp_Unknown / 32 + 1)
 #define FULL_MAPSIZE (ucp_Script_Count / 32 + 1)
 
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+extern const ucd_record PRIV(ucd_records)[1563];
+extern const uint16_t PRIV(ucd_stage1)[8704];
+extern const uint16_t PRIV(ucd_stage2)[40192];
+extern const uint32_t PRIV(ucd_digit_sets)[78];
+extern const uint32_t PRIV(ucd_script_sets)[476];
+typedef PCRE2_SPTR PCRE2_LOCAL_SPTR_VIEW __bidi_indexable;
+typedef const uint32_t *PCRE2_LOCAL_U32_VIEW __bidi_indexable;
+#  define PCRE2_LOCAL_UNSAFE __unsafe
+#else
+typedef PCRE2_SPTR PCRE2_LOCAL_SPTR_VIEW;
+typedef const uint32_t *PCRE2_LOCAL_U32_VIEW;
+#  define PCRE2_LOCAL_UNSAFE
+#endif
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_SPTR_VIEW
+script_base(PCRE2_SPTR start, PCRE2_SPTR end)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, start,
+                                       (PCRE2_SIZE)(end - start) * sizeof(*start));
+#else
+  (void)end;
+  return start;
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_SPTR_VIEW
+script_end(PCRE2_LOCAL_SPTR_VIEW base, PCRE2_SPTR start, PCRE2_SPTR end)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return base + (end - start);
+#else
+  (void)base;
+  (void)start;
+  return end;
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_U32_VIEW
+script_set_at(PCRE2_SIZE offset)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(const uint32_t *,
+                                       PRIV(ucd_script_sets) + offset,
+                                       UCD_MAPSIZE * sizeof(uint32_t));
+#else
+  return PRIV(ucd_script_sets) + offset;
+#endif
+}
+
 BOOL
 PRIV(script_run)(PCRE2_SPTR ptr, PCRE2_SPTR endptr, BOOL utf)
 {
 #ifdef SUPPORT_UNICODE
+  PCRE2_LOCAL_SPTR_VIEW base = script_base(ptr, endptr);
+  PCRE2_LOCAL_SPTR_VIEW p = base;
+  PCRE2_LOCAL_SPTR_VIEW end = script_end(base, ptr, endptr);
   uint32_t require_state = SCRIPT_UNSET;
   uint32_t require_map[FULL_MAPSIZE];
   uint32_t map[FULL_MAPSIZE];
@@ -97,10 +151,10 @@ PRIV(script_run)(PCRE2_SPTR ptr, PCRE2_SPTR endptr, BOOL utf)
 
   /* Any string containing fewer than 2 characters is a valid script run. */
 
-  if (ptr >= endptr)
+  if (p >= end)
     return TRUE;
-  GETCHARINCTEST(c, ptr);
-  if (ptr >= endptr)
+  GETCHARINCTEST(c, p);
+  if (p >= end)
     return TRUE;
 
   /* Initialize the require map. This is a full-size bitmap that has a bit for
@@ -150,7 +204,7 @@ PRIV(script_run)(PCRE2_SPTR ptr, PCRE2_SPTR endptr, BOOL utf)
       zero, and then, except for Common or Inherited, add this script's bit to
       the map. */
 
-      memcpy(map, PRIV(ucd_script_sets) + UCD_SCRIPTX_PROP(ucd), UCD_MAPSIZE * sizeof(uint32_t));
+      memcpy(map, script_set_at(UCD_SCRIPTX_PROP(ucd)), UCD_MAPSIZE * sizeof(uint32_t));
       memset(map + UCD_MAPSIZE, 0, (FULL_MAPSIZE - UCD_MAPSIZE) * sizeof(uint32_t));
       if (script != ucp_Common && script != ucp_Inherited)
         MAPSET(map, script);
@@ -361,9 +415,9 @@ PRIV(script_run)(PCRE2_SPTR ptr, PCRE2_SPTR endptr, BOOL utf)
 
     /* If we haven't yet got to the end, pick up the next character. */
 
-    if (ptr >= endptr)
+    if (p >= end)
       return TRUE;
-    GETCHARINCTEST(c, ptr);
+    GETCHARINCTEST(c, p);
   } // End checking loop
 
 #else  /* NOT SUPPORT_UNICODE */

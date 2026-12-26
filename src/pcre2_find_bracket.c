@@ -48,6 +48,127 @@ finding the minimum matching length. */
 
 #include "pcre2_internal.h"
 
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+extern const uint8_t PRIV(OP_lengths)[173];
+typedef PCRE2_SPTR FB_LOCAL_SPTR_VIEW __bidi_indexable;
+typedef PCRE2_UCHAR *FB_LOCAL_UNSAFE_SPTR __unsafe_indexable;
+#  define FB_LOCAL_UNSAFE __unsafe
+#else
+typedef PCRE2_SPTR FB_LOCAL_SPTR_VIEW;
+typedef PCRE2_UCHAR *FB_LOCAL_UNSAFE_SPTR;
+#  define FB_LOCAL_UNSAFE
+#endif
+
+/* The legacy internal signature has no end pointer.  This helper validates
+ * the opcode stream through OP_END and returns its exact extent; all bracket
+ * searching below uses the resulting bounded view. */
+FB_LOCAL_UNSAFE static PCRE2_SIZE
+find_bracket_extent(PCRE2_SPTR code, BOOL utf)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  FB_LOCAL_UNSAFE_SPTR p = (FB_LOCAL_UNSAFE_SPTR)code;
+  for (;;)
+  {
+    PCRE2_UCHAR c = *p;
+    uint32_t length;
+
+    if (c == OP_END)
+      return (PCRE2_SIZE)(p - (FB_LOCAL_UNSAFE_SPTR)code) + 1;
+
+    if (c == OP_XCLASS || c == OP_ECLASS)
+    {
+      length = GET(p, 1);
+      p += length;
+    }
+    else if (c == OP_CALLOUT_STR)
+    {
+      length = GET(p, 1 + 2 * LINK_SIZE);
+      p += length;
+    }
+    else if (c == OP_REVERSE || c == OP_VREVERSE || c == OP_CBRA || c == OP_SCBRA ||
+             c == OP_CBRAPOS || c == OP_SCBRAPOS)
+    {
+      p += PRIV(OP_lengths)[c];
+    }
+    else
+    {
+      switch (c)
+      {
+      case OP_TYPESTAR:
+      case OP_TYPEMINSTAR:
+      case OP_TYPEPLUS:
+      case OP_TYPEMINPLUS:
+      case OP_TYPEQUERY:
+      case OP_TYPEMINQUERY:
+      case OP_TYPEPOSSTAR:
+      case OP_TYPEPOSPLUS:
+      case OP_TYPEPOSQUERY:
+        if (p[1] == OP_PROP || p[1] == OP_NOTPROP)
+          p += 2;
+        break;
+
+      case OP_TYPEUPTO:
+      case OP_TYPEMINUPTO:
+      case OP_TYPEEXACT:
+      case OP_TYPEPOSUPTO:
+        if (p[1 + IMM2_SIZE] == OP_PROP || p[1 + IMM2_SIZE] == OP_NOTPROP)
+          p += 2;
+        break;
+
+      case OP_MARK:
+      case OP_COMMIT_ARG:
+      case OP_PRUNE_ARG:
+      case OP_SKIP_ARG:
+      case OP_THEN_ARG:
+        p += p[1];
+        break;
+      }
+
+      p += PRIV(OP_lengths)[c];
+
+#ifdef MAYBE_UTF_MULTI
+      if (utf && HAS_EXTRALEN(p[-1]))
+        p += GET_EXTRALEN(p[-1]);
+#else
+      (void)utf;
+#endif
+    }
+  }
+#else
+  (void)utf;
+  return 0;
+#endif
+}
+
+FB_LOCAL_UNSAFE static FB_LOCAL_SPTR_VIEW
+find_bracket_view(PCRE2_SPTR code, BOOL utf)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  PCRE2_SIZE length = find_bracket_extent(code, utf);
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, code, length * sizeof(*code));
+#else
+  (void)utf;
+  (void)find_bracket_extent(code, utf);
+  return code;
+#endif
+}
+
+FB_LOCAL_UNSAFE static PCRE2_SPTR
+find_bracket_result(FB_LOCAL_SPTR_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_SPTR, p);
+#else
+  return p;
+#endif
+}
+
+FB_LOCAL_UNSAFE static PCRE2_SPTR
+find_bracket_null(void)
+{
+  return NULL;
+}
+
 
 
 /*************************************************
@@ -64,14 +185,15 @@ Returns:      pointer to the opcode for the bracket, or NULL if not found
 */
 
 PCRE2_SPTR
-PRIV(find_bracket)(PCRE2_SPTR code, BOOL utf, int number)
+PRIV(find_bracket)(PCRE2_SPTR code_single, BOOL utf, int number)
 {
+  FB_LOCAL_SPTR_VIEW code = find_bracket_view(code_single, utf);
   for (;;)
   {
     PCRE2_UCHAR c = *code;
 
     if (c == OP_END)
-      return NULL;
+      return find_bracket_null();
 
     /* XCLASS is used for classes that cannot be represented just by a bit map.
     This includes negated single high-valued characters. ECLASS is used for
@@ -89,7 +211,7 @@ PRIV(find_bracket)(PCRE2_SPTR code, BOOL utf, int number)
     else if (c == OP_REVERSE || c == OP_VREVERSE)
     {
       if (number < 0)
-        return code;
+        return find_bracket_result(code);
       code += PRIV(OP_lengths)[c];
     }
 
@@ -99,7 +221,7 @@ PRIV(find_bracket)(PCRE2_SPTR code, BOOL utf, int number)
     {
       int n = (int)GET2(code, 1 + LINK_SIZE);
       if (n == number)
-        return code;
+        return find_bracket_result(code);
       code += PRIV(OP_lengths)[c];
     }
 

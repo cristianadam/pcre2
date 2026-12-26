@@ -761,7 +761,7 @@ fast_requested_char_simd(compiler_common *common, PCRE2_UCHAR char1, PCRE2_UCHAR
   sljit_s32 value;
   struct sljit_label *start;
   struct sljit_jump *quit;
-  jump_list *not_found = NULL;
+  JIT_LIST_NULLABLE_PTR not_found = NULL;
   vector_compare_type compare_type = vector_compare_match1;
   sljit_s32 tmp1_reg_ind = sljit_get_register_index(SLJIT_GP_REGISTER, TMP1);
   sljit_s32 data_ind = sljit_get_register_index(reg_type, SLJIT_VR0);
@@ -859,7 +859,7 @@ fast_requested_char_simd(compiler_common *common, PCRE2_UCHAR char1, PCRE2_UCHAR
   add_jump(compiler, &not_found, CMP(SLJIT_GREATER_EQUAL, TMP1, 0, STR_END, 0));
 
   OP1(SLJIT_MOV, STR_PTR, 0, TMP3, 0);
-  return not_found;
+  JIT_UNSAFE { return not_found; }
 }
 
 #ifndef _WIN64
@@ -1401,7 +1401,7 @@ fast_requested_char_simd(compiler_common *common, PCRE2_UCHAR char1, PCRE2_UCHAR
   sljit_u32 instruction;
   struct sljit_label *start;
   struct sljit_jump *quit;
-  jump_list *not_found = NULL;
+  JIT_LIST_NULLABLE_PTR not_found = NULL;
   vector_compare_type compare_type = vector_compare_match1;
   sljit_u32 data_ind = (sljit_u32)sljit_get_register_index(SLJIT_SIMD_REG_128, SLJIT_VR0);
   sljit_u32 cmp1_ind = (sljit_u32)sljit_get_register_index(SLJIT_SIMD_REG_128, SLJIT_VR1);
@@ -1505,7 +1505,7 @@ fast_requested_char_simd(compiler_common *common, PCRE2_UCHAR char1, PCRE2_UCHAR
   OP2(SLJIT_ADD, TMP1, 0, TMP1, 0, TMP3, 0);
   add_jump(compiler, &not_found, CMP(SLJIT_GREATER_EQUAL, TMP1, 0, STR_END, 0));
 
-  return not_found;
+  JIT_UNSAFE { return not_found; }
 }
 
 #define JIT_HAS_FAST_FORWARD_CHAR_PAIR_SIMD 1
@@ -2122,7 +2122,7 @@ fast_requested_char_simd(compiler_common *common, PCRE2_UCHAR char1, PCRE2_UCHAR
   sljit_u16 instruction[3];
   struct sljit_label *start;
   struct sljit_jump *quit;
-  jump_list *not_found = NULL;
+  JIT_LIST_NULLABLE_PTR not_found = NULL;
   vector_compare_type compare_type = vector_compare_match1;
   sljit_s32 tmp1_reg_ind = sljit_get_register_index(SLJIT_GP_REGISTER, TMP1);
   sljit_s32 tmp3_reg_ind = sljit_get_register_index(SLJIT_GP_REGISTER, TMP3);
@@ -2277,7 +2277,7 @@ fast_requested_char_simd(compiler_common *common, PCRE2_UCHAR char1, PCRE2_UCHAR
   JUMPHERE(quit);
   add_jump(compiler, &not_found, CMP(SLJIT_GREATER_EQUAL, TMP1, 0, STR_END, 0));
 
-  return not_found;
+  JIT_UNSAFE { return not_found; }
 }
 
 #define JIT_HAS_FAST_FORWARD_CHAR_PAIR_SIMD 1
@@ -2758,7 +2758,7 @@ fast_requested_char_simd(compiler_common *common, PCRE2_UCHAR char1, PCRE2_UCHAR
   DEFINE_COMPILER;
   struct sljit_label *start;
   struct sljit_jump *quit;
-  jump_list *not_found = NULL;
+  JIT_LIST_NULLABLE_PTR not_found = NULL;
   vector_compare_type compare_type = vector_compare_match1;
   sljit_s32 tmp1_reg_ind = sljit_get_register_index(SLJIT_GP_REGISTER, TMP1);
   sljit_s32 str_ptr_reg_ind = sljit_get_register_index(SLJIT_GP_REGISTER, STR_PTR);
@@ -2847,7 +2847,7 @@ fast_requested_char_simd(compiler_common *common, PCRE2_UCHAR char1, PCRE2_UCHAR
   add_jump(compiler, &not_found, CMP(SLJIT_GREATER_EQUAL, TMP1, 0, STR_END, 0));
 
   OP1(SLJIT_MOV, STR_PTR, 0, TMP3, 0);
-  return not_found;
+  JIT_UNSAFE { return not_found; }
 }
 
 #define JIT_HAS_FAST_FORWARD_CHAR_PAIR_SIMD HAS_LSX_SUPPORT
@@ -3388,7 +3388,7 @@ fast_requested_char_simd(compiler_common *common, PCRE2_UCHAR char1, PCRE2_UCHAR
   struct sljit_label *start;
   struct sljit_jump *quit;
   struct sljit_jump *no_prefetch;
-  jump_list *not_found = NULL;
+  JIT_LIST_NULLABLE_PTR not_found = NULL;
   vector_compare_type compare_type = vector_compare_match1;
   sljit_u32 bit = 0;
 
@@ -3419,7 +3419,7 @@ fast_requested_char_simd(compiler_common *common, PCRE2_UCHAR char1, PCRE2_UCHAR
                      SLJIT_FUNC_ADDR(memchr));
     OP1(SLJIT_MOV, STR_PTR, 0, SLJIT_MEM1(SLJIT_SP), LOCAL0);
     add_jump(compiler, &not_found, CMP(SLJIT_EQUAL, SLJIT_RETURN_REG, 0, SLJIT_IMM, 0));
-    return not_found;
+    JIT_UNSAFE { return not_found; }
   }
 #endif
 
@@ -3483,7 +3483,7 @@ fast_requested_char_simd(compiler_common *common, PCRE2_UCHAR char1, PCRE2_UCHAR
   add_jump(compiler, &not_found, CMP(SLJIT_GREATER_EQUAL, TMP1, 0, STR_END, 0));
 
   OP1(SLJIT_MOV, STR_PTR, 0, TMP3, 0);
-  return not_found;
+  JIT_UNSAFE { return not_found; }
 }
 
 #define JIT_HAS_FAST_FORWARD_CHAR_PAIR_SIMD 1

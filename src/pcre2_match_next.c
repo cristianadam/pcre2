@@ -41,6 +41,24 @@ POSSIBILITY OF SUCH DAMAGE.
 
 #include "pcre2_internal.h"
 
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+typedef PCRE2_SPTR PCRE2_LOCAL_SPTR_VIEW __bidi_indexable;
+#define PCRE2_LOCAL_UNSAFE __unsafe
+#else
+typedef PCRE2_SPTR PCRE2_LOCAL_SPTR_VIEW;
+#define PCRE2_LOCAL_UNSAFE
+#endif
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_SPTR_VIEW
+forge_subject(PCRE2_SPTR subject, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, subject, length * sizeof(*subject));
+#else
+  return (PCRE2_LOCAL_SPTR_VIEW)subject;
+#endif
+}
+
 
 
 /* Advance the offset by one code unit, and return the new value.
@@ -49,8 +67,14 @@ It is only called when the offset is not at the end of the subject. */
 static PCRE2_SIZE
 do_bumpalong(pcre2_match_data *match_data, PCRE2_SIZE offset)
 {
-  PCRE2_SPTR subject = match_data->subject;
   PCRE2_SIZE subject_length = match_data->subject_length;
+  PCRE2_LOCAL_SPTR_VIEW subject;
+
+  /* A successful match with a remaining subject always has a subject pointer.
+     Keep the invalid-state fallback explicit so Safe C can follow the flow. */
+  if (match_data->subject == NULL)
+    return offset + 1;
+  subject = forge_subject(match_data->subject, subject_length);
 #ifdef SUPPORT_UNICODE
   BOOL utf = (match_data->code->overall_options & PCRE2_UTF) != 0;
 #endif
@@ -74,8 +98,8 @@ do_bumpalong(pcre2_match_data *match_data, PCRE2_SIZE offset)
 #ifdef SUPPORT_UNICODE
   if (utf)
   {
-    PCRE2_SPTR next = subject + offset + 1;
-    PCRE2_SPTR subject_end = subject + subject_length;
+    PCRE2_LOCAL_SPTR_VIEW next = subject + offset + 1;
+    PCRE2_LOCAL_SPTR_VIEW subject_end = subject + subject_length;
 
     (void)subject_end; // Suppress warning; 32-bit FORWARDCHARTEST ignores this
     FORWARDCHARTEST(next, subject_end);

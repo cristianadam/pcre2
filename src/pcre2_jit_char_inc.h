@@ -59,14 +59,34 @@ POSSIBILITY OF SUCH DAMAGE.
 #define READ_FROM_CHAR_LIST(destination)        \
   if (list_ind <= 1)                            \
   {                                             \
-    destination = *(const uint16_t *)next_char; \
+    destination = JIT_READ_U16(next_char);       \
     next_char += 2;                             \
   }                                             \
   else                                          \
   {                                             \
-    destination = *(const uint32_t *)next_char; \
+    destination = JIT_READ_U32(next_char);       \
     next_char += 4;                             \
   }
+
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+#  define JIT_READ_U16(p) \
+  ({ uint16_t jit_value; \
+     memcpy(&jit_value, JIT_FORGE_VIEW(const void *, p, sizeof(jit_value)), sizeof(jit_value)); \
+     jit_value; })
+#  define JIT_READ_U32(p) \
+  ({ uint32_t jit_value; \
+     memcpy(&jit_value, JIT_FORGE_VIEW(const void *, p, sizeof(jit_value)), sizeof(jit_value)); \
+     jit_value; })
+#else
+#  define JIT_READ_U16(p) (*(const uint16_t *)(p))
+#  define JIT_READ_U32(p) (*(const uint32_t *)(p))
+#endif
+
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+#  define JIT_ENDCC_INIT(cc) (cc)
+#else
+#  define JIT_ENDCC_INIT(cc) NULL
+#endif
 
 #define XCLASS_LOCAL_RANGES_SIZE      32
 #define XCLASS_LOCAL_RANGES_LOG2_SIZE 5
@@ -80,10 +100,10 @@ typedef struct xclass_stack_item {
 typedef struct xclass_ranges {
   size_t range_count;
   /* Pointer to ranges. A stack area is provided when a small buffer is enough. */
-  uint32_t *ranges;
+  uint32_t *ranges JIT_BIDI;
   uint32_t local_ranges[XCLASS_LOCAL_RANGES_SIZE * 2];
   /* Stack size must be log2(ranges / 2). */
-  xclass_stack_item *stack;
+  xclass_stack_item * JIT_NULLABLE stack JIT_BIDI;
   xclass_stack_item local_stack[XCLASS_LOCAL_RANGES_LOG2_SIZE];
 } xclass_ranges;
 
@@ -92,6 +112,8 @@ xclass_compute_ranges(compiler_common *common, PCRE2_SPTR cc, xclass_ranges *ran
 {
   DEFINE_COMPILER;
   size_t range_count = 0, est_range_count;
+  xclass_stack_item *new_stack;
+  uint32_t *new_ranges;
   size_t est_stack_size, tmp;
   uint32_t type, list_ind;
   uint32_t est_type;
@@ -153,12 +175,12 @@ xclass_compute_ranges(compiler_common *common, PCRE2_SPTR cc, xclass_ranges *ran
     {
       if (list_ind <= 1)
       {
-        item_count = *(const uint16_t *)est_next_char;
+        item_count = JIT_READ_U16(est_next_char);
         est_next_char += 2;
       }
       else
       {
-        item_count = *(const uint32_t *)est_next_char;
+        item_count = JIT_READ_U32(est_next_char);
         est_next_char += 4;
       }
     }
@@ -181,19 +203,21 @@ xclass_compute_ranges(compiler_common *common, PCRE2_SPTR cc, xclass_ranges *ran
       tmp >>= 1;
     }
 
-    ranges->stack =
-        (xclass_stack_item *)SLJIT_MALLOC((sizeof(xclass_stack_item) * est_stack_size) +
-                                              ((sizeof(uint32_t) << 1) * (size_t)est_range_count),
-                                          compiler->allocator_data);
+    new_stack = JIT_MALLOC_VIEW(xclass_stack_item,
+        (sizeof(xclass_stack_item) * est_stack_size) +
+            ((sizeof(uint32_t) << 1) * (size_t)est_range_count),
+        compiler->allocator_data);
+    ranges->stack = new_stack;
 
     if (ranges->stack == NULL)
     {
       sljit_set_compiler_memory_error(compiler);
-      ranges->ranges = NULL;
       return;
     }
 
-    ranges->ranges = (uint32_t *)(ranges->stack + est_stack_size);
+    new_ranges = JIT_FORGE_VIEW(uint32_t *, ranges->stack + est_stack_size,
+                                2 * (size_t)est_range_count * sizeof(uint32_t));
+    ranges->ranges = new_ranges;
   }
 
   char_list_add = XCL_CHAR_LIST_LOW_16_ADD;
@@ -298,8 +322,8 @@ xclass_compute_ranges(compiler_common *common, PCRE2_SPTR cc, xclass_ranges *ran
 }
 
 static void
-xclass_check_bitset(compiler_common *common, const sljit_u8 *bitset, jump_list **found,
-                    jump_list **backtracks)
+xclass_check_bitset(compiler_common *common, const sljit_u8 *bitset JIT_COUNTED_32, JIT_LIST_NULLABLE_PTR *found,
+                    JIT_LIST_NULLABLE_PTR *backtracks)
 {
   DEFINE_COMPILER;
   struct sljit_jump *jump;
@@ -415,16 +439,16 @@ xclass_update_min_max(compiler_common *common, PCRE2_SPTR cc, sljit_u32 *min_ptr
     if ((type & XCL_ITEM_COUNT_MASK) == XCL_ITEM_COUNT_MASK)
     {
       if (list_ind <= 1)
-        c = *(const uint16_t *)(next_char + 2);
+        c = JIT_READ_U16(next_char + 2);
       else
-        c = *(const uint32_t *)(next_char + 4);
+        c = JIT_READ_U32(next_char + 4);
     }
     else
     {
       if (list_ind <= 1)
-        c = *(const uint16_t *)next_char;
+        c = JIT_READ_U16(next_char);
       else
-        c = *(const uint32_t *)next_char;
+        c = JIT_READ_U32(next_char);
     }
 
     c = char_list_add + (c >> XCL_CHAR_SHIFT);
@@ -441,12 +465,12 @@ xclass_update_min_max(compiler_common *common, PCRE2_SPTR cc, sljit_u32 *min_ptr
     {
       if (list_ind <= 1)
       {
-        c = *(const uint16_t *)next_char;
+        c = JIT_READ_U16(next_char);
         next_char += (c + 1) << 1;
       }
       else
       {
-        c = *(const uint32_t *)next_char;
+        c = JIT_READ_U32(next_char);
         next_char += (c + 1) << 2;
       }
     }
@@ -485,9 +509,9 @@ xclass_update_min_max(compiler_common *common, PCRE2_SPTR cc, sljit_u32 *min_ptr
   {
     /* Type is reused as temporary. */
     if (list_ind <= 1)
-      type = *(const uint16_t *)(next_char - 2);
+      type = JIT_READ_U16(next_char - 2);
     else
-      type = *(const uint32_t *)(next_char - 4);
+      type = JIT_READ_U32(next_char - 4);
 
     if (type & XCL_CHAR_END)
       c = char_list_add + (type >> XCL_CHAR_SHIFT);
@@ -520,18 +544,18 @@ xclass_update_min_max(compiler_common *common, PCRE2_SPTR cc, sljit_u32 *min_ptr
 #endif /* SUPPORT_UNICODE */
 
 static PCRE2_SPTR compile_char1_matchingpath(compiler_common *common, PCRE2_UCHAR type,
-                                             PCRE2_SPTR cc, jump_list **backtracks,
+                                             PCRE2_SPTR cc, JIT_LIST_NULLABLE_PTR *backtracks,
                                              BOOL check_str_ptr);
 
 /* TMP3 must be preserved because it is used by compile_iterator_matchingpath. */
 static void
-compile_xclass_matchingpath(compiler_common *common, PCRE2_SPTR cc, jump_list **backtracks,
+compile_xclass_matchingpath(compiler_common *common, PCRE2_SPTR cc, JIT_LIST_NULLABLE_PTR *backtracks,
                             sljit_u32 status)
 {
   DEFINE_COMPILER;
-  jump_list *found = NULL;
-  jump_list *check_result = NULL;
-  jump_list **list = (cc[0] & XCL_NOT) == 0 ? &found : backtracks;
+  JIT_LIST_NULLABLE_PTR found = NULL;
+  JIT_LIST_NULLABLE_PTR check_result = NULL;
+  JIT_LIST_NULLABLE_PTR *list = (cc[0] & XCL_NOT) == 0 ? &found : backtracks;
   sljit_uw c, charoffset;
   sljit_u32 max = READ_CHAR_MAX, min = 0;
   struct sljit_jump *jump = NULL;
@@ -1315,17 +1339,17 @@ compile_xclass_matchingpath(compiler_common *common, PCRE2_SPTR cc, jump_list **
     OP2(SLJIT_OR, ECLASS_STACK_DATA, 0, ECLASS_STACK_DATA, 0, SLJIT_IMM, 1);
 
   if (ranges.stack != ranges.local_stack)
-    SLJIT_FREE(ranges.stack, compiler->allocator_data);
+    SLJIT_FREE(JIT_FORGE_SINGLE(void *, ranges.stack), compiler->allocator_data);
 }
 
 static PCRE2_SPTR
-compile_eclass_matchingpath(compiler_common *common, PCRE2_SPTR cc, jump_list **backtracks)
+compile_eclass_matchingpath(compiler_common *common, PCRE2_SPTR cc, JIT_LIST_NULLABLE_PTR *backtracks)
 {
   DEFINE_COMPILER;
   PCRE2_SPTR end = cc + GET(cc, 0) - 1;
   PCRE2_SPTR begin;
-  jump_list *not_found;
-  jump_list *found = NULL;
+  JIT_LIST_NULLABLE_PTR not_found;
+  JIT_LIST_NULLABLE_PTR found = NULL;
 
   cc += LINK_SIZE;
 
@@ -1414,7 +1438,7 @@ compile_eclass_matchingpath(compiler_common *common, PCRE2_SPTR cc, jump_list **
 
 static PCRE2_SPTR
 byte_sequence_compare(compiler_common *common, BOOL caseless, PCRE2_SPTR cc,
-                      compare_context *context, jump_list **backtracks)
+                      compare_context *context, JIT_LIST_NULLABLE_PTR *backtracks)
 {
   DEFINE_COMPILER;
   unsigned int othercasebit = 0;
@@ -1588,11 +1612,14 @@ byte_sequence_compare(compiler_common *common, BOOL caseless, PCRE2_SPTR cc,
 is defined in the pcre2_extuni.c source. If that code is updated, this
 function, and those below it, must be kept in step (note by PH, June 2024). */
 
-static PCRE2_SPTR SLJIT_FUNC
-do_extuni_utf(jit_arguments *args, PCRE2_SPTR cc)
+static JIT_SPTR_RAW SLJIT_FUNC
+do_extuni_utf(jit_arguments *args, JIT_SPTR_RAW cc_raw)
 {
-  PCRE2_SPTR start_subject = args->begin;
-  PCRE2_SPTR end_subject = args->end;
+  size_t subject_length = (size_t)args->subject_length;
+  PCRE2_SPTR start_subject = JIT_FORGE_VIEW(PCRE2_SPTR, args->begin,
+                                             subject_length * sizeof(PCRE2_UCHAR));
+  PCRE2_SPTR end_subject = start_subject + subject_length;
+  PCRE2_SPTR cc = start_subject + jit_raw_offset(args->begin, cc_raw);
   int lgb = 0, rgb, ricount;
   PCRE2_SPTR prevcc, endcc, bptr;
   BOOL first = TRUE;
@@ -1600,7 +1627,7 @@ do_extuni_utf(jit_arguments *args, PCRE2_SPTR cc)
   uint32_t c;
 
   prevcc = cc;
-  endcc = NULL;
+  endcc = JIT_ENDCC_INIT(cc);
   do
   {
     GETCHARINC(c, cc);
@@ -1663,7 +1690,7 @@ do_extuni_utf(jit_arguments *args, PCRE2_SPTR cc)
     endcc = cc;
   } while (cc < end_subject);
 
-  return endcc;
+  return JIT_FORGE_SINGLE(JIT_SPTR_RAW, endcc);
 }
 
 #endif /* PCRE2_CODE_UNIT_WIDTH != 32 */
@@ -1672,11 +1699,14 @@ do_extuni_utf(jit_arguments *args, PCRE2_SPTR cc)
 is defined in the pcre2_extuni.c source. If that code is updated, this
 function, and the one below it, must be kept in step (note by PH, June 2024). */
 
-static PCRE2_SPTR SLJIT_FUNC
-do_extuni_utf_invalid(jit_arguments *args, PCRE2_SPTR cc)
+static JIT_SPTR_RAW SLJIT_FUNC
+do_extuni_utf_invalid(jit_arguments *args, JIT_SPTR_RAW cc_raw)
 {
-  PCRE2_SPTR start_subject = args->begin;
-  PCRE2_SPTR end_subject = args->end;
+  size_t subject_length = (size_t)args->subject_length;
+  PCRE2_SPTR start_subject = JIT_FORGE_VIEW(PCRE2_SPTR, args->begin,
+                                             subject_length * sizeof(PCRE2_UCHAR));
+  PCRE2_SPTR end_subject = start_subject + subject_length;
+  PCRE2_SPTR cc = start_subject + jit_raw_offset(args->begin, cc_raw);
   int lgb = 0, rgb, ricount;
   PCRE2_SPTR prevcc, endcc, bptr;
   BOOL first = TRUE;
@@ -1684,7 +1714,7 @@ do_extuni_utf_invalid(jit_arguments *args, PCRE2_SPTR cc)
   uint32_t c;
 
   prevcc = cc;
-  endcc = NULL;
+  endcc = JIT_ENDCC_INIT(cc);
   do
   {
     GETCHARINC_INVALID(c, cc, end_subject, break);
@@ -1745,18 +1775,23 @@ do_extuni_utf_invalid(jit_arguments *args, PCRE2_SPTR cc)
     endcc = cc;
   } while (cc < end_subject);
 
-  return endcc;
+  if (first)
+    return JIT_FORGE_SINGLE(JIT_SPTR_RAW, NULL);
+  return JIT_FORGE_SINGLE(JIT_SPTR_RAW, endcc);
 }
 
 /* The code in this function copies the logic of the interpreter function that
 is defined in the pcre2_extuni.c source. If that code is updated, this
 function must be kept in step (note by PH, June 2024). */
 
-static PCRE2_SPTR SLJIT_FUNC
-do_extuni_no_utf(jit_arguments *args, PCRE2_SPTR cc)
+static JIT_SPTR_RAW SLJIT_FUNC
+do_extuni_no_utf(jit_arguments *args, JIT_SPTR_RAW cc_raw)
 {
-  PCRE2_SPTR start_subject = args->begin;
-  PCRE2_SPTR end_subject = args->end;
+  size_t subject_length = (size_t)args->subject_length;
+  PCRE2_SPTR start_subject = JIT_FORGE_VIEW(PCRE2_SPTR, args->begin,
+                                             subject_length * sizeof(PCRE2_UCHAR));
+  PCRE2_SPTR end_subject = start_subject + subject_length;
+  PCRE2_SPTR cc = start_subject + jit_raw_offset(args->begin, cc_raw);
   int lgb, rgb, ricount;
   PCRE2_SPTR bptr;
   uint32_t c;
@@ -1768,7 +1803,7 @@ do_extuni_no_utf(jit_arguments *args, PCRE2_SPTR cc)
 
 #if PCRE2_CODE_UNIT_WIDTH == 32
   if (c >= 0x110000)
-    return cc;
+    return JIT_FORGE_SINGLE(JIT_SPTR_RAW, cc);
 #endif /* PCRE2_CODE_UNIT_WIDTH == 32 */
   lgb = UCD_GRAPHBREAK(c);
 
@@ -1832,11 +1867,11 @@ do_extuni_no_utf(jit_arguments *args, PCRE2_SPTR cc)
     cc++;
   }
 
-  return cc;
+  return JIT_FORGE_SINGLE(JIT_SPTR_RAW, cc);
 }
 
 static void
-compile_clist(compiler_common *common, PCRE2_SPTR cc, jump_list **backtracks)
+compile_clist(compiler_common *common, PCRE2_SPTR cc, JIT_LIST_NULLABLE_PTR *backtracks)
 {
   DEFINE_COMPILER;
   const sljit_u32 *other_cases;
@@ -1927,14 +1962,14 @@ compile_clist(compiler_common *common, PCRE2_SPTR cc, jump_list **backtracks)
 
 static PCRE2_SPTR
 compile_char1_matchingpath(compiler_common *common, PCRE2_UCHAR type, PCRE2_SPTR cc,
-                           jump_list **backtracks, BOOL check_str_ptr)
+                           JIT_LIST_NULLABLE_PTR *backtracks, BOOL check_str_ptr)
 {
   DEFINE_COMPILER;
   int length;
   unsigned int c, oc, bit;
   compare_context context;
-  struct sljit_jump *jump[3];
-  jump_list *end_list;
+  struct sljit_jump * JIT_NULLABLE jump[3];
+  JIT_LIST_NULLABLE_PTR end_list;
 #ifdef SUPPORT_UNICODE
   PCRE2_UCHAR propdata[5];
 #endif /* SUPPORT_UNICODE */
@@ -1948,7 +1983,7 @@ compile_char1_matchingpath(compiler_common *common, PCRE2_UCHAR type, PCRE2_SPTR
       detect_partial_match(common, backtracks);
 #if defined SUPPORT_UNICODE && PCRE2_CODE_UNIT_WIDTH == 8
     if (common->utf &&
-        is_char7_bitset((const sljit_u8 *)common->ctypes - cbit_length + cbit_digit, FALSE))
+        is_char7_bitset(JIT_FORGE_VIEW(const sljit_u8 *, common->ctypes - cbit_length, cbit_length) + cbit_digit, FALSE))
       read_char7_type(common, backtracks, type == OP_NOT_DIGIT);
     else
 #endif
@@ -1964,7 +1999,7 @@ compile_char1_matchingpath(compiler_common *common, PCRE2_UCHAR type, PCRE2_SPTR
       detect_partial_match(common, backtracks);
 #if defined SUPPORT_UNICODE && PCRE2_CODE_UNIT_WIDTH == 8
     if (common->utf &&
-        is_char7_bitset((const sljit_u8 *)common->ctypes - cbit_length + cbit_space, FALSE))
+        is_char7_bitset(JIT_FORGE_VIEW(const sljit_u8 *, common->ctypes - cbit_length, cbit_length) + cbit_space, FALSE))
       read_char7_type(common, backtracks, type == OP_NOT_WHITESPACE);
     else
 #endif
@@ -1979,7 +2014,7 @@ compile_char1_matchingpath(compiler_common *common, PCRE2_UCHAR type, PCRE2_SPTR
       detect_partial_match(common, backtracks);
 #if defined SUPPORT_UNICODE && PCRE2_CODE_UNIT_WIDTH == 8
     if (common->utf &&
-        is_char7_bitset((const sljit_u8 *)common->ctypes - cbit_length + cbit_word, FALSE))
+        is_char7_bitset(JIT_FORGE_VIEW(const sljit_u8 *, common->ctypes - cbit_length, cbit_length) + cbit_word, FALSE))
       read_char7_type(common, backtracks, type == OP_NOT_WORDCHAR);
     else
 #endif
@@ -2344,7 +2379,7 @@ compile_char1_matchingpath(compiler_common *common, PCRE2_UCHAR type, PCRE2_SPTR
 
 static SLJIT_INLINE PCRE2_SPTR
 compile_charn_matchingpath(compiler_common *common, PCRE2_SPTR cc, PCRE2_SPTR ccend,
-                           jump_list **backtracks)
+                           JIT_LIST_NULLABLE_PTR *backtracks)
 {
   /* This function consumes at least one input character. */
   /* To decrease the number of length checks, we try to concatenate the fixed length character sequences. */

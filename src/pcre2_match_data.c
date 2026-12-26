@@ -41,6 +41,50 @@ POSSIBILITY OF SUCH DAMAGE.
 
 #include "pcre2_internal.h"
 
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+typedef void *PCRE2_LOCAL_VOID_SINGLE __single;
+typedef pcre2_match_data *PCRE2_LOCAL_MATCH_DATA __single;
+typedef pcre2_memctl *PCRE2_LOCAL_MEMCTL __single;
+#define PCRE2_LOCAL_UNSAFE __unsafe
+#else
+typedef void *PCRE2_LOCAL_VOID_SINGLE;
+typedef pcre2_match_data *PCRE2_LOCAL_MATCH_DATA;
+typedef pcre2_memctl *PCRE2_LOCAL_MEMCTL;
+#define PCRE2_LOCAL_UNSAFE
+#endif
+
+/* Allocators and free callbacks use void * at the public ABI boundary.  These
+ * adapters are deliberately limited to those conversions. */
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_MATCH_DATA
+forge_match_data_allocation(void *p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(pcre2_match_data *, p);
+#else
+  return (PCRE2_LOCAL_MATCH_DATA)p;
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_MEMCTL
+forge_memctl_pointer(const void *PCRE2_NULLABLE p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(pcre2_memctl *, p);
+#else
+  return (PCRE2_LOCAL_MEMCTL)p;
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static void *
+forge_free_pointer(const void *PCRE2_NULLABLE p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(void *, p);
+#else
+  return (void *)p;
+#endif
+}
+
 
 
 /*************************************************
@@ -58,16 +102,17 @@ pcre2_match_data_create(uint32_t oveccount, pcre2_general_context *gcontext)
   if (oveccount > MAX_OVECTOR_COUNT)
     oveccount = MAX_OVECTOR_COUNT;
 
-  pcre2_match_data *yield =
+  PCRE2_LOCAL_VOID_SINGLE allocation =
       PRIV(memctl_malloc)(offsetof(pcre2_match_data, ovector) + 2 * oveccount * sizeof(PCRE2_SIZE),
-                          (pcre2_memctl *)gcontext);
-  if (yield == NULL)
+                          forge_memctl_pointer(gcontext));
+  if (allocation == NULL)
     return NULL;
 
-  yield->code = NULL;
-  yield->subject = NULL;
-  yield->mark = NULL;
-  yield->heapframes = NULL;
+  PCRE2_LOCAL_MATCH_DATA yield = forge_match_data_allocation(allocation);
+  memset(&yield->code, 0, sizeof(yield->code));
+  memset(&yield->subject, 0, sizeof(yield->subject));
+  memset(&yield->mark, 0, sizeof(yield->mark));
+  memset(&yield->heapframes, 0, sizeof(yield->heapframes));
   yield->heapframes_size = 0;
   yield->subject_length = 0;
   yield->start_offset = 0;
@@ -95,11 +140,18 @@ If that ever changes, this code will need fixing. */
 PCRE2_EXP_DEFN pcre2_match_data *PCRE2_CALL_CONVENTION
 pcre2_match_data_create_from_pattern(const pcre2_code *code, pcre2_general_context *gcontext)
 {
+  uint32_t oveccount;
+
   if (code == NULL)
     return NULL;
+  oveccount = ((const pcre2_real_code *)code)->top_bracket + 1;
   if (gcontext == NULL)
-    gcontext = (pcre2_general_context *)code;
-  return pcre2_match_data_create(((const pcre2_real_code *)code)->top_bracket + 1, gcontext);
+  {
+    pcre2_real_general_context code_context;
+    code_context.memctl = ((const pcre2_real_code *)code)->memctl;
+    return pcre2_match_data_create(oveccount, &code_context);
+  }
+  return pcre2_match_data_create(oveccount, gcontext);
 }
 
 
@@ -114,10 +166,12 @@ pcre2_match_data_free(pcre2_match_data *match_data)
   if (match_data != NULL)
   {
     if (match_data->heapframes != NULL)
-      match_data->memctl.free(match_data->heapframes, match_data->memctl.memory_data);
+      match_data->memctl.free(forge_free_pointer(match_data->heapframes),
+                              match_data->memctl.memory_data);
     if ((match_data->flags & PCRE2_MD_COPIED_SUBJECT) != 0)
-      match_data->memctl.free((void *)match_data->subject, match_data->memctl.memory_data);
-    match_data->memctl.free(match_data, match_data->memctl.memory_data);
+      match_data->memctl.free(forge_free_pointer(match_data->subject),
+                              match_data->memctl.memory_data);
+    match_data->memctl.free(forge_free_pointer(match_data), match_data->memctl.memory_data);
   }
 }
 
@@ -127,7 +181,7 @@ pcre2_match_data_free(pcre2_match_data *match_data)
 *         Get last mark in match                 *
 *************************************************/
 
-PCRE2_EXP_DEFN PCRE2_SPTR PCRE2_CALL_CONVENTION
+PCRE2_EXP_DEFN PCRE2_SPTR PCRE2_NULLABLE PCRE2_CALL_CONVENTION
 pcre2_get_mark(pcre2_match_data *match_data)
 {
   PCRE2_ASSERT(match_data != NULL);
@@ -140,7 +194,7 @@ pcre2_get_mark(pcre2_match_data *match_data)
 *          Get pointer to ovector                *
 *************************************************/
 
-PCRE2_EXP_DEFN PCRE2_SIZE *PCRE2_CALL_CONVENTION
+PCRE2_EXP_DEFN PCRE2_SIZE *PCRE2_UNSAFE_INDEXABLE PCRE2_CALL_CONVENTION
 pcre2_get_ovector_pointer(pcre2_match_data *match_data)
 {
   PCRE2_ASSERT(match_data != NULL);
@@ -179,7 +233,7 @@ pcre2_get_startchar(pcre2_match_data *match_data)
 *             Get subject                        *
 *************************************************/
 
-PCRE2_EXP_DEFN PCRE2_SPTR PCRE2_CALL_CONVENTION
+PCRE2_EXP_DEFN PCRE2_SPTR PCRE2_NULLABLE PCRE2_CALL_CONVENTION
 pcre2_get_subject(pcre2_match_data *match_data, PCRE2_SIZE *lengthptr)
 {
   PCRE2_ASSERT(match_data != NULL);

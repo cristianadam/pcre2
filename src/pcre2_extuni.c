@@ -48,6 +48,72 @@ support, because some compilers do not like functionless source files. */
 
 #include "pcre2_internal.h"
 
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+/* Complete the shared table declarations locally; the generated tables have
+ * fixed sizes even though the internal header uses incomplete array types. */
+extern const ucd_record PRIV(ucd_records)[1563];
+extern const uint16_t PRIV(ucd_stage1)[8704];
+extern const uint16_t PRIV(ucd_stage2)[40192];
+extern const uint32_t PRIV(ucp_gbtable)[15];
+
+typedef PCRE2_SPTR PCRE2_LOCAL_SPTR_VIEW __bidi_indexable;
+#  define PCRE2_LOCAL_UNSAFE __unsafe
+#else
+typedef PCRE2_SPTR PCRE2_LOCAL_SPTR_VIEW;
+#  define PCRE2_LOCAL_UNSAFE
+#endif
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_SPTR_VIEW
+extuni_base(PCRE2_SPTR start, PCRE2_SPTR end)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, start,
+                                       (PCRE2_SIZE)(end - start) * sizeof(*start));
+#else
+  (void)end;
+  return start;
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_SPTR_VIEW
+extuni_at(PCRE2_LOCAL_SPTR_VIEW base, PCRE2_SPTR start, PCRE2_SPTR p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return base + (p - start);
+#else
+  (void)base;
+  return p;
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_SPTR_VIEW
+extuni_end(PCRE2_LOCAL_SPTR_VIEW base, PCRE2_SPTR start, PCRE2_SPTR end)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return base + (end - start);
+#else
+  (void)base;
+  (void)start;
+  return end;
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_SPTR
+extuni_result(PCRE2_LOCAL_SPTR_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_SPTR, p);
+#else
+  return p;
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_SPTR
+extuni_null(void)
+{
+  return NULL;
+}
+
 
 
 /* Dummy function */
@@ -63,7 +129,7 @@ PRIV(extuni)(uint32_t c, PCRE2_SPTR eptr, PCRE2_SPTR check_subject, PCRE2_SPTR e
   (void)end_subject;
   (void)utf;
   (void)xcount;
-  return NULL;
+  return extuni_null();
 }
 #else
 
@@ -93,19 +159,22 @@ PCRE2_SPTR
 PRIV(extuni)(uint32_t c, PCRE2_SPTR eptr, PCRE2_SPTR check_subject, PCRE2_SPTR end_subject,
              BOOL utf, int *xcount)
 {
+  PCRE2_LOCAL_SPTR_VIEW base = extuni_base(check_subject, end_subject);
+  PCRE2_LOCAL_SPTR_VIEW p = extuni_at(base, check_subject, eptr);
+  PCRE2_LOCAL_SPTR_VIEW end = extuni_end(base, check_subject, end_subject);
   BOOL was_ep_ZWJ = FALSE;
   int lgb = UCD_GRAPHBREAK(c);
 
-  while (eptr < end_subject)
+  while (p < end)
   {
     int len = 1;
     if (!utf)
     {
-      c = *eptr;
+      c = *p;
     }
     else
     {
-      GETCHARLEN(c, eptr, len);
+      GETCHARLEN(c, p, len);
     }
 
     int rgb = UCD_GRAPHBREAK(c);
@@ -124,13 +193,13 @@ PRIV(extuni)(uint32_t c, PCRE2_SPTR eptr, PCRE2_SPTR check_subject, PCRE2_SPTR e
     if (lgb == ucp_gbRegional_Indicator && rgb == ucp_gbRegional_Indicator)
     {
       int ricount = 0;
-      PCRE2_SPTR bptr = eptr - 1;
+      PCRE2_LOCAL_SPTR_VIEW bptr = p - 1;
       if (utf)
         BACKCHAR(bptr);
 
       /* bptr is pointing to the left-hand character */
 
-      while (bptr > check_subject)
+      while (bptr > base)
       {
         bptr--;
         if (utf)
@@ -163,12 +232,12 @@ PRIV(extuni)(uint32_t c, PCRE2_SPTR eptr, PCRE2_SPTR check_subject, PCRE2_SPTR e
     if (rgb != ucp_gbExtend || lgb != ucp_gbExtended_Pictographic)
       lgb = rgb;
 
-    eptr += len;
+    p += len;
     if (xcount != NULL)
       *xcount += 1;
   }
 
-  return eptr;
+  return extuni_result(p);
 }
 
 #endif /* SUPPORT_UNICODE */

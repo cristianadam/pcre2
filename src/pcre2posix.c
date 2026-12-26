@@ -117,6 +117,193 @@ changed. This #define is a copy of the one in pcre2_internal.h. */
 #include "pcre2posix.h"
 #include "pcre2_util.h"
 
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+typedef char *POSIX_LOCAL_CHAR_VIEW __bidi_indexable;
+typedef PCRE2_SPTR POSIX_LOCAL_SPTR_VIEW __bidi_indexable;
+typedef PCRE2_SPTR POSIX_LOCAL_SPTR_RAW __unsafe_indexable;
+typedef regmatch_t *POSIX_LOCAL_MATCH_VIEW __bidi_indexable;
+typedef PCRE2_SIZE *POSIX_LOCAL_OVECTOR_VIEW __bidi_indexable;
+typedef PCRE2_SIZE *POSIX_LOCAL_OVECTOR_RAW __unsafe_indexable;
+typedef pcre2_match_data *POSIX_LOCAL_MD_SINGLE __single;
+typedef const pcre2_code *POSIX_LOCAL_CODE_SINGLE __single;
+typedef PCRE2_SPTR POSIX_LOCAL_TERM_PTR __single __terminated_by(0);
+typedef const char *POSIX_LOCAL_C8_TERM __null_terminated;
+#  define POSIX_LOCAL_UNSAFE __unsafe
+#  define POSIX_LOCAL_NULLABLE _Nullable
+#  define POSIX_LOCAL_ARRAY_TERM __null_terminated
+#else
+typedef char *POSIX_LOCAL_CHAR_VIEW;
+typedef PCRE2_SPTR POSIX_LOCAL_SPTR_VIEW;
+typedef PCRE2_SPTR POSIX_LOCAL_SPTR_RAW;
+typedef regmatch_t *POSIX_LOCAL_MATCH_VIEW;
+typedef PCRE2_SIZE *POSIX_LOCAL_OVECTOR_VIEW;
+typedef PCRE2_SIZE *POSIX_LOCAL_OVECTOR_RAW;
+typedef pcre2_match_data *POSIX_LOCAL_MD_SINGLE;
+typedef const pcre2_code *POSIX_LOCAL_CODE_SINGLE;
+typedef PCRE2_SPTR POSIX_LOCAL_TERM_PTR;
+typedef const char *POSIX_LOCAL_C8_TERM;
+#  define POSIX_LOCAL_UNSAFE
+#  define POSIX_LOCAL_NULLABLE
+#  define POSIX_LOCAL_ARRAY_TERM
+#endif
+
+POSIX_LOCAL_UNSAFE static POSIX_LOCAL_CHAR_VIEW
+posix_char_view(char *POSIX_LOCAL_NULLABLE p, size_t length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(char *, p, length * sizeof(*p));
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+POSIX_LOCAL_UNSAFE static POSIX_LOCAL_SPTR_RAW
+posix_sptr_raw(const char *p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_SPTR, p);
+#else
+  return (PCRE2_SPTR)p;
+#endif
+}
+
+POSIX_LOCAL_UNSAFE static POSIX_LOCAL_SPTR_VIEW
+posix_sptr_view(const char *p, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, (PCRE2_SPTR)p,
+                                       length * sizeof(PCRE2_UCHAR));
+#else
+  (void)length;
+  return (PCRE2_SPTR)p;
+#endif
+}
+
+/* The POSIX wrapper already has a bounded subject view.  The public match
+entry accepts an unsafe-indexable pointer because it may scan a terminator;
+keep the conversion and call in this one narrow boundary block. */
+static int
+posix_match_subject(const pcre2_code *code, POSIX_LOCAL_SPTR_VIEW subject,
+                    PCRE2_SIZE length, PCRE2_SIZE start_offset, uint32_t options,
+                    pcre2_match_data *match_data, pcre2_match_context *POSIX_LOCAL_NULLABLE mcontext)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  POSIX_LOCAL_SPTR_RAW raw;
+  POSIX_LOCAL_UNSAFE {
+    raw = __unsafe_forge_single(PCRE2_SPTR, subject);
+    return pcre2_match(code, raw, length, start_offset, options, match_data, mcontext);
+  }
+#else
+  return pcre2_match(code, subject, length, start_offset, options, match_data, mcontext);
+#endif
+}
+
+POSIX_LOCAL_UNSAFE static POSIX_LOCAL_SPTR_VIEW
+posix_sptr_term_view(const char *p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_null_terminated_to_indexable(
+      __unsafe_forge_single(POSIX_LOCAL_TERM_PTR, (PCRE2_SPTR)p));
+#else
+  return (PCRE2_SPTR)p;
+#endif
+}
+
+POSIX_LOCAL_UNSAFE static POSIX_LOCAL_C8_TERM
+posix_c8_term_view(char *p, size_t length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  POSIX_LOCAL_CHAR_VIEW view = posix_char_view(p, length);
+  return __unsafe_null_terminated_from_indexable(view);
+#else
+  return p;
+#endif
+}
+
+POSIX_LOCAL_UNSAFE static POSIX_LOCAL_MATCH_VIEW
+posix_match_view(regmatch_t *POSIX_LOCAL_NULLABLE p, size_t length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(regmatch_t *, p, length * sizeof(*p));
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+POSIX_LOCAL_UNSAFE static POSIX_LOCAL_OVECTOR_VIEW
+posix_ovector_view(PCRE2_SIZE *p, size_t length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SIZE *, p, length * sizeof(*p));
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+POSIX_LOCAL_UNSAFE static POSIX_LOCAL_OVECTOR_VIEW
+posix_ovector_view_raw(POSIX_LOCAL_OVECTOR_RAW p, size_t length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SIZE *, p, length * sizeof(*p));
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+POSIX_LOCAL_UNSAFE static POSIX_LOCAL_MD_SINGLE
+posix_md_from_void(void *p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(pcre2_match_data *, p);
+#else
+  return (POSIX_LOCAL_MD_SINGLE)p;
+#endif
+}
+
+POSIX_LOCAL_UNSAFE static POSIX_LOCAL_CODE_SINGLE
+posix_code_from_void(const void *p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(const pcre2_code *, p);
+#else
+  return (POSIX_LOCAL_CODE_SINGLE)p;
+#endif
+}
+
+POSIX_LOCAL_UNSAFE static pcre2_code *
+posix_mutable_code_from_void(void *p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(pcre2_code *, p);
+#else
+  return (pcre2_code *)p;
+#endif
+}
+
+POSIX_LOCAL_UNSAFE static void *
+posix_void_from_md(pcre2_match_data *p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(void *, p);
+#else
+  return p;
+#endif
+}
+
+POSIX_LOCAL_UNSAFE static void *
+posix_void_from_code(const pcre2_code *p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(void *, p);
+#else
+  return (void *)p;
+#endif
+}
+
 /* For pcre2_tables.c */
 #define PCRE2_PCRE2POSIX
 /* Avoid collisions with pcre2test's tables when linking statically. */
@@ -211,12 +398,13 @@ STATIC_ASSERT(SIZE_MAX <= ULLONG_MAX, size_t_fits_in_unsigned_long_long);
 PCRE2POSIX_EXP_DEFN size_t PCRE2_CALL_CONVENTION
 pcre2_regerror(int errcode, const regex_t *preg, char *errbuf, size_t errbuf_size)
 {
-  const char *message;
+  POSIX_LOCAL_C8_TERM message;
   /* Ensure that offset_buf has enough space for a size_t decimal. This estimate
   of N characters in an N-bit build is a gross overestimate, but safe. */
   char offset_buf[sizeof(" at offset ") + sizeof(size_t) * CHAR_BIT];
   int snprintf_rc, have_offset = 0;
   PCRE2_SIZE i;
+  POSIX_LOCAL_CHAR_VIEW err = posix_char_view(errbuf, errbuf_size);
 
   message = (errcode <= 0 || errcode >= (int)(sizeof(pstring) / sizeof(char *)))
                 ? "unknown error code"
@@ -237,13 +425,13 @@ pcre2_regerror(int errcode, const regex_t *preg, char *errbuf, size_t errbuf_siz
 
   for (i = 0; *message != 0; i++, message++)
     if (i + 1 < errbuf_size)
-      errbuf[i] = *message;
+      err[i] = *message;
 
   if (have_offset)
   {
-    for (message = offset_buf; *message != 0; i++, message++)
+    for (message = posix_c8_term_view(offset_buf, sizeof(offset_buf)); *message != 0; i++, message++)
       if (i + 1 < errbuf_size)
-        errbuf[i] = *message;
+        err[i] = *message;
   }
 
 #if defined EBCDIC && 'a' != 0x81
@@ -252,13 +440,13 @@ pcre2_regerror(int errcode, const regex_t *preg, char *errbuf, size_t errbuf_siz
   here to translate the error strings on the fly, rather than require the string
   literals above to be written out arduously using the "STR_XYZ" macros. */
   for (PCRE2_SIZE j = 0; j < i && j + 1 < errbuf_size; ++j)
-    errbuf[j] = PRIV(ascii_to_ebcdic_1047)[(uint8_t)errbuf[j]];
+    err[j] = PRIV(ascii_to_ebcdic_1047)[(uint8_t)err[j]];
 #endif
 
   /* Terminate message, even if truncated. */
 
   if (errbuf_size > 0)
-    errbuf[(i < errbuf_size) ? i : errbuf_size - 1] = 0;
+    err[(i < errbuf_size) ? i : errbuf_size - 1] = 0;
   i++;
 
   return i;
@@ -275,10 +463,10 @@ pcre2_regfree(regex_t *preg)
 {
   if (preg == NULL)
     return;
-  pcre2_match_data_free(preg->re_match_data);
-  preg->re_match_data = NULL;
-  pcre2_code_free(preg->re_pcre2_code);
-  preg->re_pcre2_code = NULL;
+  pcre2_match_data_free(posix_md_from_void(preg->re_match_data));
+  memset(&preg->re_match_data, 0, sizeof(preg->re_match_data));
+  pcre2_code_free(posix_mutable_code_from_void(preg->re_pcre2_code));
+  memset(&preg->re_pcre2_code, 0, sizeof(preg->re_pcre2_code));
 }
 
 
@@ -311,8 +499,8 @@ pcre2_regcomp(regex_t *preg, const char *pattern, int cflags)
   if (preg == NULL)
     return REG_INVARG;
 
-  preg->re_match_data = NULL;
-  preg->re_pcre2_code = NULL;
+  memset(&preg->re_match_data, 0, sizeof(preg->re_match_data));
+  memset(&preg->re_pcre2_code, 0, sizeof(preg->re_pcre2_code));
   preg->re_nsub = 0;
   preg->re_erroffset = SIZE_MAX;
   preg->re_cflags = 0;
@@ -328,7 +516,7 @@ pcre2_regcomp(regex_t *preg, const char *pattern, int cflags)
   }
   else
   {
-    preg->re_endp = NULL;
+    memset(&preg->re_endp, 0, sizeof(preg->re_endp));
     patlen = PCRE2_ZERO_TERMINATED;
   }
 
@@ -351,7 +539,12 @@ pcre2_regcomp(regex_t *preg, const char *pattern, int cflags)
   if ((cflags & REG_UNGREEDY) != 0)
     options |= PCRE2_UNGREEDY;
 
-  re_pcre2_code = pcre2_compile((PCRE2_SPTR)pattern, patlen, options, &errorcode, &erroffset, NULL);
+  if ((cflags & REG_PEND) != 0)
+    re_pcre2_code = pcre2_compile(posix_sptr_raw(pattern), patlen, options,
+                                  &errorcode, &erroffset, NULL);
+  else
+    re_pcre2_code = pcre2_compile(posix_sptr_raw(pattern), patlen, options,
+                                  &errorcode, &erroffset, NULL);
 
   if (re_pcre2_code == NULL)
   {
@@ -388,8 +581,8 @@ pcre2_regcomp(regex_t *preg, const char *pattern, int cflags)
     return REG_ESPACE;
   }
 
-  preg->re_pcre2_code = re_pcre2_code;
-  preg->re_match_data = re_match_data;
+  preg->re_pcre2_code = posix_void_from_code(re_pcre2_code);
+  preg->re_match_data = posix_void_from_md(re_match_data);
   preg->re_nsub = (size_t)re_nsub;
   preg->re_cflags = cflags;
 
@@ -408,7 +601,7 @@ time, the nmatch and pmatch arguments are ignored except as input for
 REG_STARTEND, and the only result is yes/no/error. */
 
 PCRE2POSIX_EXP_DEFN int PCRE2_CALL_CONVENTION
-pcre2_regexec(const regex_t *preg, const char *string, size_t nmatch, regmatch_t pmatch[],
+pcre2_regexec(const regex_t *preg, const char *string, size_t nmatch, regmatch_t *pmatch,
               int eflags)
 {
   int rc;
@@ -422,7 +615,7 @@ pcre2_regexec(const regex_t *preg, const char *string, size_t nmatch, regmatch_t
   if ((eflags & ~(REG_NOTBOL | REG_NOTEOL | REG_NOTEMPTY | REG_STARTEND)) != 0)
     return REG_INVARG;
 
-  md = (pcre2_match_data *)preg->re_match_data;
+  md = posix_md_from_void(preg->re_match_data);
 
   if ((eflags & REG_NOTBOL) != 0)
     options |= PCRE2_NOTBOL;
@@ -458,8 +651,9 @@ pcre2_regexec(const regex_t *preg, const char *string, size_t nmatch, regmatch_t
     eo = strlen(string);
   }
 
-  rc = pcre2_match((const pcre2_code *)preg->re_pcre2_code, (PCRE2_SPTR)string + so, (eo - so), 0,
-                   options, md, NULL);
+  POSIX_LOCAL_SPTR_VIEW subject = posix_sptr_view(string, eo);
+  rc = posix_match_subject(posix_code_from_void(preg->re_pcre2_code), subject + so, (eo - so), 0,
+                           options, md, NULL);
 
   /* Successful match */
 
@@ -467,26 +661,28 @@ pcre2_regexec(const regex_t *preg, const char *string, size_t nmatch, regmatch_t
   {
     size_t i;
     size_t count = rc == 0 ? pcre2_get_ovector_count(md) : (size_t)rc;
-    PCRE2_SIZE *ovector = pcre2_get_ovector_pointer(md);
     if (count > nmatch)
       count = nmatch;
+    POSIX_LOCAL_OVECTOR_VIEW ov =
+        posix_ovector_view_raw(pcre2_get_ovector_pointer(md), count * 2);
+    POSIX_LOCAL_MATCH_VIEW matches = posix_match_view(pmatch, nmatch);
     for (i = 0; i < count; i++)
     {
-      if (ovector[i * 2] == PCRE2_UNSET || ovector[i * 2] + so > (PCRE2_SIZE)INT_MAX ||
-          ovector[i * 2 + 1] == PCRE2_UNSET || ovector[i * 2 + 1] + so > (PCRE2_SIZE)INT_MAX)
+      if (ov[i * 2] == PCRE2_UNSET || ov[i * 2] + so > (PCRE2_SIZE)INT_MAX ||
+          ov[i * 2 + 1] == PCRE2_UNSET || ov[i * 2 + 1] + so > (PCRE2_SIZE)INT_MAX)
       {
-        pmatch[i].rm_so = -1;
-        pmatch[i].rm_eo = -1;
+        matches[i].rm_so = -1;
+        matches[i].rm_eo = -1;
       }
       else
       {
-        pmatch[i].rm_so = (int)(ovector[i * 2] + so);
-        pmatch[i].rm_eo = (int)(ovector[i * 2 + 1] + so);
+        matches[i].rm_so = (int)(ov[i * 2] + so);
+        matches[i].rm_eo = (int)(ov[i * 2 + 1] + so);
       }
     }
 
     for (; i < nmatch; i++)
-      pmatch[i].rm_so = pmatch[i].rm_eo = -1;
+      matches[i].rm_so = matches[i].rm_eo = -1;
     return 0;
   }
 

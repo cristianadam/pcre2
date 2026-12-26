@@ -45,6 +45,183 @@ a sequence of compiled codes. */
 
 #include "pcre2_internal.h"
 
+/* Serialized streams are byte arrays whose allocation extent is known at the
+allocation/copy boundary.  Keep the raw cursors in small conversion helpers;
+the rest of this file uses checked, bounded views. */
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+#  define SERIALIZE_NULLABLE _Nullable
+typedef const pcre2_code * SERIALIZE_NULLABLE *SERIALIZE_CODE_ARRAY_VIEW __bidi_indexable;
+typedef pcre2_code * SERIALIZE_NULLABLE *SERIALIZE_CODE_MUTABLE_ARRAY_VIEW __bidi_indexable;
+typedef uint8_t *SERIALIZE_U8_VIEW __bidi_indexable;
+typedef const uint8_t *SERIALIZE_CONST_U8_VIEW __bidi_indexable;
+typedef const uint8_t * SERIALIZE_NULLABLE SERIALIZE_CONST_U8_NULL_VIEW __bidi_indexable;
+typedef uint8_t *SERIALIZE_U8_RAW __unsafe_indexable;
+typedef const uint8_t *SERIALIZE_CONST_U8_RAW __unsafe_indexable;
+typedef void *SERIALIZE_VOID_SINGLE __single;
+typedef pcre2_memctl *SERIALIZE_MEMCTL_SINGLE __single;
+#  define SERIALIZE_UNSAFE __unsafe
+#else
+#  define SERIALIZE_NULLABLE
+typedef const pcre2_code **SERIALIZE_CODE_ARRAY_VIEW;
+typedef pcre2_code **SERIALIZE_CODE_MUTABLE_ARRAY_VIEW;
+typedef uint8_t *SERIALIZE_U8_VIEW;
+typedef const uint8_t *SERIALIZE_CONST_U8_VIEW;
+typedef const uint8_t *SERIALIZE_CONST_U8_NULL_VIEW;
+typedef uint8_t *SERIALIZE_U8_RAW;
+typedef const uint8_t *SERIALIZE_CONST_U8_RAW;
+typedef void *SERIALIZE_VOID_SINGLE;
+typedef pcre2_memctl *SERIALIZE_MEMCTL_SINGLE;
+#  define SERIALIZE_UNSAFE
+#  define SERIALIZE_NULLABLE
+#endif
+
+SERIALIZE_UNSAFE static SERIALIZE_CODE_ARRAY_VIEW
+serialize_code_array_view(const pcre2_code **codes, int32_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(const pcre2_code **, codes,
+                                       (size_t)count * sizeof(*codes));
+#else
+  (void)count;
+  return codes;
+#endif
+}
+
+SERIALIZE_UNSAFE static SERIALIZE_CODE_MUTABLE_ARRAY_VIEW
+serialize_code_mutable_array_view(pcre2_code **codes, int32_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(pcre2_code **, codes,
+                                       (size_t)count * sizeof(*codes));
+#else
+  (void)count;
+  return codes;
+#endif
+}
+
+SERIALIZE_UNSAFE static SERIALIZE_U8_VIEW
+serialize_u8_view(SERIALIZE_VOID_SINGLE p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(uint8_t *, p, count);
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+SERIALIZE_UNSAFE static SERIALIZE_CONST_U8_VIEW
+serialize_const_u8_view_at(const uint8_t *p, size_t offset, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  SERIALIZE_CONST_U8_RAW q = (SERIALIZE_CONST_U8_RAW)p;
+  q += offset;
+  return __unsafe_forge_bidi_indexable(const uint8_t *, q, count);
+#else
+  (void)count;
+  return p + offset;
+#endif
+}
+
+SERIALIZE_UNSAFE static SERIALIZE_CONST_U8_VIEW
+serialize_code_bytes_view(const pcre2_code *code, size_t offset, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  SERIALIZE_CONST_U8_RAW q = (SERIALIZE_CONST_U8_RAW)code;
+  q += offset;
+  return __unsafe_forge_bidi_indexable(const uint8_t *, q, count);
+#else
+  (void)count;
+  return (const uint8_t *)code + offset;
+#endif
+}
+
+SERIALIZE_UNSAFE static SERIALIZE_U8_VIEW
+serialize_code_bytes_view_mutable(pcre2_code *code, size_t offset, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  SERIALIZE_U8_RAW q = (SERIALIZE_U8_RAW)code;
+  q += offset;
+  return __unsafe_forge_bidi_indexable(uint8_t *, q, count);
+#else
+  (void)count;
+  return (uint8_t *)code + offset;
+#endif
+}
+
+SERIALIZE_UNSAFE static uint8_t *
+serialize_u8_single(SERIALIZE_U8_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(uint8_t *, p);
+#else
+  return p;
+#endif
+}
+
+SERIALIZE_UNSAFE static pcre2_real_code *
+serialize_code_from_void(void *p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(pcre2_real_code *, p);
+#else
+  return p;
+#endif
+}
+
+SERIALIZE_UNSAFE static SERIALIZE_MEMCTL_SINGLE
+serialize_memctl_from_context(const pcre2_general_context *context)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(pcre2_memctl *, context);
+#else
+  return (pcre2_memctl *)context;
+#endif
+}
+
+SERIALIZE_UNSAFE static void
+serialize_set_bytes(uint8_t **output, uint8_t * SERIALIZE_NULLABLE p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  *output = p;
+#else
+  *output = p;
+#endif
+}
+
+SERIALIZE_UNSAFE static void
+serialize_clear_executable_jit(pcre2_real_code *code)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  code->executable_jit = NULL;
+#else
+  code->executable_jit = NULL;
+#endif
+}
+
+SERIALIZE_UNSAFE static void
+serialize_free_before(const uint8_t *bytes)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  SERIALIZE_CONST_U8_RAW q = (SERIALIZE_CONST_U8_RAW)bytes;
+  pcre2_memctl *memctl = __unsafe_forge_single(pcre2_memctl *, q - sizeof(pcre2_memctl));
+  memctl->free(memctl, memctl->memory_data);
+#else
+  pcre2_memctl *memctl = (pcre2_memctl *)(bytes - sizeof(pcre2_memctl));
+  memctl->free(memctl, memctl->memory_data);
+#endif
+}
+
+SERIALIZE_UNSAFE static void *
+serialize_code_void(const pcre2_code * SERIALIZE_NULLABLE code)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(void *, code);
+#else
+  return (void *)code;
+#endif
+}
+
 
 
 /* Magic number to provide a small check against being handed junk. */
@@ -74,7 +251,7 @@ pcre2_serialize_encode(const pcre2_code **codes, int32_t number_of_codes,
       (gcontext != NULL) ? &gcontext->memctl : &PRIV(default_compile_context).memctl;
 
   if (serialized_bytes != NULL)
-    *serialized_bytes = NULL;
+    serialize_set_bytes(serialized_bytes, NULL);
 
   if (serialized_size != NULL)
     *serialized_size = 0;
@@ -85,19 +262,23 @@ pcre2_serialize_encode(const pcre2_code **codes, int32_t number_of_codes,
   if (number_of_codes <= 0)
     return PCRE2_ERROR_BADDATA;
 
+  SERIALIZE_CODE_ARRAY_VIEW code_array = serialize_code_array_view(codes, number_of_codes);
+
   /* Compute total size. */
   PCRE2_SIZE total_size = sizeof(pcre2_serialized_data) + TABLES_LENGTH;
-  const uint8_t *tables = NULL;
+  SERIALIZE_CONST_U8_NULL_VIEW tables = NULL;
 
   for (int32_t i = 0; i < number_of_codes; i++)
   {
-    if (codes[i] == NULL)
+    if (code_array[i] == NULL)
       return PCRE2_ERROR_NULL;
-    const pcre2_code *re = (const pcre2_code *)(codes[i]);
+    const pcre2_code *re = code_array[i];
+    if (re == NULL)
+      return PCRE2_ERROR_NULL;
     if (re->magic_number != MAGIC_NUMBER)
       return PCRE2_ERROR_BADMAGIC;
     if (tables == NULL)
-      tables = re->tables;
+      tables = serialize_const_u8_view_at(re->tables, 0, TABLES_LENGTH);
     else if (tables != re->tables)
       return PCRE2_ERROR_MIXEDTABLES;
     if (PCRE2_SIZE_MAX - re->blocksize < total_size)
@@ -109,29 +290,41 @@ pcre2_serialize_encode(const pcre2_code **codes, int32_t number_of_codes,
   if (PCRE2_SIZE_MAX - sizeof(pcre2_memctl) < total_size)
     return PCRE2_ERROR_NOMEMORY;
 
-  uint8_t *bytes = memctl->malloc(total_size + sizeof(pcre2_memctl), memctl->memory_data);
-  if (bytes == NULL)
+  SERIALIZE_VOID_SINGLE allocation =
+      memctl->malloc(total_size + sizeof(pcre2_memctl), memctl->memory_data);
+  if (allocation == NULL)
     return PCRE2_ERROR_NOMEMORY;
+
+  SERIALIZE_U8_VIEW allocation_bytes =
+      serialize_u8_view(allocation, total_size + sizeof(pcre2_memctl));
+  SERIALIZE_U8_VIEW bytes = allocation_bytes;
 
   /* The controller is stored as a hidden parameter. */
   memcpy(bytes, memctl, sizeof(pcre2_memctl));
   bytes += sizeof(pcre2_memctl);
 
-  pcre2_serialized_data *data = (pcre2_serialized_data *)bytes;
-  data->magic = SERIALIZED_DATA_MAGIC;
-  data->version = SERIALIZED_DATA_VERSION;
-  data->config = SERIALIZED_DATA_CONFIG;
-  data->number_of_codes = number_of_codes;
+  pcre2_serialized_data data;
+  data.magic = SERIALIZED_DATA_MAGIC;
+  data.version = SERIALIZED_DATA_VERSION;
+  data.config = SERIALIZED_DATA_CONFIG;
+  data.number_of_codes = number_of_codes;
+  memcpy(bytes, &data, sizeof(data));
 
   /* Copy all compiled code data. */
-  uint8_t *dst_bytes = bytes + sizeof(pcre2_serialized_data);
+  SERIALIZE_U8_VIEW dst_bytes = bytes + sizeof(data);
+  if (tables == NULL)
+    return PCRE2_ERROR_NULL;
   memcpy(dst_bytes, tables, TABLES_LENGTH);
   dst_bytes += TABLES_LENGTH;
 
   for (int32_t i = 0; i < number_of_codes; i++)
   {
-    const pcre2_code *re = (const pcre2_code *)(codes[i]);
-    (void)memcpy(dst_bytes, (const char *)re, re->blocksize);
+    const pcre2_code *re = code_array[i];
+    if (re == NULL)
+      return PCRE2_ERROR_NULL;
+    SERIALIZE_CONST_U8_VIEW re_bytes =
+        serialize_code_bytes_view(re, 0, re->blocksize);
+    (void)memcpy(dst_bytes, re_bytes, re->blocksize);
 
     /* Certain fields in the compiled code block are re-set during
     deserialization. In order to ensure that the serialized data stream is always
@@ -150,7 +343,7 @@ pcre2_serialize_encode(const pcre2_code **codes, int32_t number_of_codes,
     dst_bytes += re->blocksize;
   }
 
-  *serialized_bytes = bytes;
+  serialize_set_bytes(serialized_bytes, serialize_u8_single(bytes));
   *serialized_size = total_size;
   return number_of_codes;
 }
@@ -173,8 +366,11 @@ pcre2_serialize_decode(pcre2_code **codes, int32_t number_of_codes, const uint8_
     return PCRE2_ERROR_NULL;
   if (number_of_codes <= 0)
     return PCRE2_ERROR_BADDATA;
+  SERIALIZE_CODE_MUTABLE_ARRAY_VIEW code_array =
+      serialize_code_mutable_array_view(codes, number_of_codes);
   pcre2_serialized_data data;
-  memcpy(&data, bytes, sizeof(data));
+  SERIALIZE_CONST_U8_VIEW header = serialize_const_u8_view_at(bytes, 0, sizeof(data));
+  memcpy(&data, header, sizeof(data));
   if (data.number_of_codes <= 0)
     return PCRE2_ERROR_BADSERIALIZEDDATA;
   if (data.magic != SERIALIZED_DATA_MAGIC)
@@ -187,18 +383,24 @@ pcre2_serialize_decode(pcre2_code **codes, int32_t number_of_codes, const uint8_
   if (number_of_codes > data.number_of_codes)
     number_of_codes = data.number_of_codes;
 
-  const uint8_t *src_bytes = bytes + sizeof(pcre2_serialized_data);
+  size_t src_offset = sizeof(pcre2_serialized_data);
 
   /* Decode tables. The reference count for the tables is stored immediately
   following them. */
 
-  uint8_t *tables = memctl->malloc(TABLES_LENGTH + sizeof(PCRE2_SIZE), memctl->memory_data);
-  if (tables == NULL)
+  SERIALIZE_VOID_SINGLE tables_allocation =
+      memctl->malloc(TABLES_LENGTH + sizeof(PCRE2_SIZE), memctl->memory_data);
+  if (tables_allocation == NULL)
     return PCRE2_ERROR_NOMEMORY;
 
-  memcpy(tables, src_bytes, TABLES_LENGTH);
-  *(PCRE2_SIZE *)(tables + TABLES_LENGTH) = number_of_codes;
-  src_bytes += TABLES_LENGTH;
+  SERIALIZE_U8_VIEW tables =
+      serialize_u8_view(tables_allocation, TABLES_LENGTH + sizeof(PCRE2_SIZE));
+  SERIALIZE_CONST_U8_VIEW src_tables =
+      serialize_const_u8_view_at(bytes, src_offset, TABLES_LENGTH);
+  memcpy(tables, src_tables, TABLES_LENGTH);
+  PCRE2_SIZE table_refcount = number_of_codes;
+  memcpy(tables + TABLES_LENGTH, &table_refcount, sizeof(table_refcount));
+  src_offset += TABLES_LENGTH;
 
   /* Decode the byte stream. We must not try to read the size from the compiled
   code block in the stream, because it might be unaligned, which causes errors on
@@ -212,8 +414,9 @@ pcre2_serialize_decode(pcre2_code **codes, int32_t number_of_codes, const uint8_
   for (i = 0; i < number_of_codes; i++)
   {
     CODE_BLOCKSIZE_TYPE blocksize;
-    memcpy(&blocksize, src_bytes + offsetof(pcre2_real_code, blocksize),
-           sizeof(CODE_BLOCKSIZE_TYPE));
+    SERIALIZE_CONST_U8_VIEW blocksize_bytes = serialize_const_u8_view_at(
+        bytes, src_offset + offsetof(pcre2_real_code, blocksize), sizeof(blocksize));
+    memcpy(&blocksize, blocksize_bytes, sizeof(blocksize));
     if (blocksize <= sizeof(pcre2_real_code))
     {
       error = PCRE2_ERROR_BADSERIALIZEDDATA;
@@ -222,7 +425,9 @@ pcre2_serialize_decode(pcre2_code **codes, int32_t number_of_codes, const uint8_
 
     /* The allocator provided by gcontext replaces the original one. */
 
-    dst_re = (pcre2_real_code *)PRIV(memctl_malloc)(blocksize, (pcre2_memctl *)gcontext);
+    SERIALIZE_VOID_SINGLE code_allocation =
+        PRIV(memctl_malloc)(blocksize, serialize_memctl_from_context(gcontext));
+    dst_re = serialize_code_from_void(code_allocation);
     if (dst_re == NULL)
     {
       error = PCRE2_ERROR_NOMEMORY;
@@ -231,8 +436,11 @@ pcre2_serialize_decode(pcre2_code **codes, int32_t number_of_codes, const uint8_
 
     /* The new allocator must be preserved. */
 
-    memcpy(((uint8_t *)dst_re) + sizeof(pcre2_memctl), src_bytes + sizeof(pcre2_memctl),
-           blocksize - sizeof(pcre2_memctl));
+    SERIALIZE_U8_VIEW dst_bytes = serialize_code_bytes_view_mutable(
+        dst_re, sizeof(pcre2_memctl), blocksize - sizeof(pcre2_memctl));
+    SERIALIZE_CONST_U8_VIEW src_bytes = serialize_const_u8_view_at(
+        bytes, src_offset + sizeof(pcre2_memctl), blocksize - sizeof(pcre2_memctl));
+    memcpy(dst_bytes, src_bytes, blocksize - sizeof(pcre2_memctl));
     if (dst_re->magic_number != MAGIC_NUMBER ||
         dst_re->name_entry_size > MAX_NAME_SIZE + IMM2_SIZE + 1 ||
         dst_re->name_count > MAX_NAME_COUNT)
@@ -243,25 +451,26 @@ pcre2_serialize_decode(pcre2_code **codes, int32_t number_of_codes, const uint8_
 
     /* At the moment only one table is supported. */
 
-    dst_re->tables = tables;
-    dst_re->executable_jit = NULL;
+    dst_re->tables = serialize_u8_single(tables);
+    serialize_clear_executable_jit(dst_re);
     dst_re->flags |= PCRE2_DEREF_TABLES;
 
-    codes[i] = dst_re;
+    code_array[i] = dst_re;
     dst_re = NULL;
-    src_bytes += blocksize;
+    src_offset += blocksize;
   }
 
   return number_of_codes;
 
 cleanup:
   if (dst_re != NULL)
-    memctl->free(dst_re, memctl->memory_data);
-  memctl->free(tables, memctl->memory_data);
+    memctl->free(serialize_code_void(dst_re), memctl->memory_data);
+  memctl->free(serialize_u8_single(tables), memctl->memory_data);
   for (int32_t j = 0; j < i; j++)
   {
-    memctl->free(codes[j], memctl->memory_data);
-    codes[j] = NULL;
+    if (code_array[j] != NULL)
+      memctl->free(serialize_code_void(code_array[j]), memctl->memory_data);
+    code_array[j] = NULL;
   }
 
   return error;
@@ -278,7 +487,8 @@ pcre2_serialize_get_number_of_codes(const uint8_t *bytes)
   if (bytes == NULL)
     return PCRE2_ERROR_NULL;
   pcre2_serialized_data data;
-  memcpy(&data, bytes, sizeof(data));
+  SERIALIZE_CONST_U8_VIEW header = serialize_const_u8_view_at(bytes, 0, sizeof(data));
+  memcpy(&data, header, sizeof(data));
   if (data.number_of_codes <= 0)
     return PCRE2_ERROR_BADSERIALIZEDDATA;
   if (data.magic != SERIALIZED_DATA_MAGIC)
@@ -300,10 +510,7 @@ PCRE2_EXP_DEFN void PCRE2_CALL_CONVENTION
 pcre2_serialize_free(uint8_t *bytes)
 {
   if (bytes != NULL)
-  {
-    pcre2_memctl *memctl = (pcre2_memctl *)(bytes - sizeof(pcre2_memctl));
-    memctl->free(memctl, memctl->memory_data);
-  }
+    serialize_free_before(bytes);
 }
 
 /* End of pcre2_serialize.c */

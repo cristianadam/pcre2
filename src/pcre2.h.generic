@@ -76,6 +76,21 @@ not be set unless you know you need it. */
 #  define PCRE2_CALL_CONVENTION
 #endif
 
+/* Safe C annotations are kept behind project macros so that stock compilers
+ * see exactly the same declarations and structure layouts.  In particular,
+ * do not put a fat __bidi_indexable pointer in a public structure. */
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+#  define PCRE2_NULLABLE _Nullable
+#  define PCRE2_OWNED _Owned
+#  define PCRE2_COUNTED_BY(n) __counted_by(n)
+#  define PCRE2_UNSAFE_INDEXABLE __unsafe_indexable
+#else
+#  define PCRE2_NULLABLE
+#  define PCRE2_OWNED
+#  define PCRE2_COUNTED_BY(n)
+#  define PCRE2_UNSAFE_INDEXABLE
+#endif
+
 /* Have to include limits.h, stdlib.h, and inttypes.h to ensure that size_t
 and uint8_t, UCHAR_MAX, etc are defined. Some systems that do have inttypes.h
 do not have stdint.h, which is why we use inttypes.h, which according to the C
@@ -572,7 +587,7 @@ declarations are defined in a macro that is expanded for each width later. */
   struct pcre2_real_jit_stack;                                               \
   typedef struct pcre2_real_jit_stack pcre2_jit_stack;                       \
                                                                              \
-  typedef pcre2_jit_stack *(*pcre2_jit_callback)(void *);
+   typedef pcre2_jit_stack *(*pcre2_jit_callback)(void *PCRE2_NULLABLE);
 
 
 /* The structures for passing out data via callout functions. We use
@@ -595,7 +610,7 @@ width-specific versions are generated from this macro below. */
     uint32_t    capture_last;   /* Most recently closed capture */           \
     PCRE2_SIZE *offset_vector;  /* The offset vector */                      \
     PCRE2_SPTR  mark;           /* Pointer to current mark or NULL */        \
-    PCRE2_SPTR  subject;        /* The subject being matched */              \
+    PCRE2_SPTR  PCRE2_NULLABLE subject; /* The subject being matched */       \
     PCRE2_SIZE  subject_length; /* The length of the subject */              \
     PCRE2_SIZE  start_match;    /* Offset to start of this match attempt */  \
     PCRE2_SIZE  current_position; /* Where we currently are in the */        \
@@ -655,9 +670,9 @@ information. */
                                                                              \
   PCRE2_EXP_DECL pcre2_general_context *PCRE2_CALL_CONVENTION                \
   pcre2_general_context_create(                                              \
-      void *(*private_malloc)(size_t size, void *memory_data),               \
-      void (*private_free)(void *ptr, void *memory_data),                    \
-      void *memory_data);                                                    \
+      void *(*PCRE2_NULLABLE private_malloc)(size_t size, void *PCRE2_NULLABLE memory_data), \
+      void (*PCRE2_NULLABLE private_free)(void *ptr, void *PCRE2_NULLABLE memory_data), \
+      void *PCRE2_NULLABLE memory_data);                                                    \
                                                                              \
   PCRE2_EXP_DECL void PCRE2_CALL_CONVENTION                                  \
   pcre2_general_context_free(pcre2_general_context *gcontext);
@@ -700,8 +715,8 @@ information. */
   PCRE2_EXP_DECL int PCRE2_CALL_CONVENTION                                   \
   pcre2_set_compile_recursion_guard(                                         \
       pcre2_compile_context *ccontext,                                       \
-      int (*guard)(uint32_t depth, void *user_data),                         \
-      void *user_data);                                                      \
+      int (*PCRE2_NULLABLE guard)(uint32_t depth, void *PCRE2_NULLABLE user_data),                         \
+      void *PCRE2_NULLABLE user_data);                                                      \
                                                                              \
   PCRE2_EXP_DECL int PCRE2_CALL_CONVENTION                                   \
   pcre2_set_max_pattern_compiled_length(pcre2_compile_context *ccontext,     \
@@ -750,9 +765,9 @@ information. */
   PCRE2_EXP_DECL int PCRE2_CALL_CONVENTION                                   \
   pcre2_set_callout(                                                         \
       pcre2_match_context *mcontext,                                         \
-      int (*callout)(pcre2_callout_block *callout_block,                     \
-                     void *callout_data),                                    \
-      void *callout_data);                                                   \
+      int (*PCRE2_NULLABLE callout)(pcre2_callout_block *callout_block,                     \
+                     void *PCRE2_NULLABLE callout_data),                                    \
+      void *PCRE2_NULLABLE callout_data);                                                   \
                                                                              \
   PCRE2_EXP_DECL int PCRE2_CALL_CONVENTION                                   \
   pcre2_set_depth_limit(pcre2_match_context *mcontext, uint32_t limit);      \
@@ -779,19 +794,19 @@ information. */
   PCRE2_EXP_DECL int PCRE2_CALL_CONVENTION                                   \
   pcre2_set_substitute_callout(                                              \
       pcre2_match_context *mcontext,                                         \
-      int (*substitute_callout)(                                             \
+      int (*PCRE2_NULLABLE substitute_callout)(                                             \
           pcre2_substitute_callout_block *callout_block,                     \
-          void *substitute_callout_data),                                    \
-      void *substitute_callout_data);                                        \
+          void *PCRE2_NULLABLE substitute_callout_data),                                    \
+      void *PCRE2_NULLABLE substitute_callout_data);                                        \
                                                                              \
   PCRE2_EXP_DECL int PCRE2_CALL_CONVENTION                                   \
   pcre2_set_substitute_case_callout(                                         \
       pcre2_match_context *mcontext,                                         \
-      PCRE2_SIZE (*substitute_case_callout)(                                 \
+      PCRE2_SIZE (*PCRE2_NULLABLE substitute_case_callout)(                                 \
           PCRE2_SPTR input, PCRE2_SIZE input_length, PCRE2_UCHAR *output,    \
           PCRE2_SIZE output_capacity, int case_operation,                    \
-          void *substitute_case_callout_data),                               \
-      void *substitute_case_callout_data);
+          void *PCRE2_NULLABLE substitute_case_callout_data),                               \
+      void *PCRE2_NULLABLE substitute_case_callout_data);
 
 #define PCRE2_CONVERT_CONTEXT_FUNCTIONS \
   PCRE2_EXP_DECL pcre2_convert_context *PCRE2_CALL_CONVENTION                \
@@ -815,19 +830,19 @@ information. */
 /* Functions concerned with compiling a pattern to PCRE internal code. */
 
 #define PCRE2_COMPILE_FUNCTIONS \
-  PCRE2_EXP_DECL pcre2_code *PCRE2_CALL_CONVENTION                           \
+  PCRE2_EXP_DECL pcre2_code *PCRE2_OWNED PCRE2_NULLABLE PCRE2_CALL_CONVENTION \
   pcre2_code_copy(const pcre2_code *code);                                   \
                                                                              \
-  PCRE2_EXP_DECL pcre2_code *PCRE2_CALL_CONVENTION                           \
+  PCRE2_EXP_DECL pcre2_code *PCRE2_OWNED PCRE2_NULLABLE PCRE2_CALL_CONVENTION \
   pcre2_code_copy_with_tables(const pcre2_code *code);                       \
                                                                              \
   PCRE2_EXP_DECL void PCRE2_CALL_CONVENTION                                  \
-  pcre2_code_free(pcre2_code *code);                                         \
+  pcre2_code_free(pcre2_code *PCRE2_OWNED PCRE2_NULLABLE code);              \
                                                                              \
-  PCRE2_EXP_DECL pcre2_code *PCRE2_CALL_CONVENTION                           \
-  pcre2_compile(PCRE2_SPTR pattern, PCRE2_SIZE patlen, uint32_t options,     \
-                int *errorptr, PCRE2_SIZE *erroroffset,                      \
-                pcre2_compile_context *ccontext);
+  PCRE2_EXP_DECL pcre2_code *PCRE2_OWNED PCRE2_NULLABLE PCRE2_CALL_CONVENTION \
+  pcre2_compile(PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE pattern, PCRE2_SIZE length, \
+                uint32_t options, int *errorptr, PCRE2_SIZE *erroroffset,    \
+                pcre2_compile_context *PCRE2_NULLABLE ccontext);
 
 
 /* Functions that give information about a compiled pattern. */
@@ -848,13 +863,13 @@ information. */
 
 #define PCRE2_MATCH_FUNCTIONS \
   PCRE2_EXP_DECL int PCRE2_CALL_CONVENTION                                   \
-  pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject,                \
+  pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE subject, \
                   PCRE2_SIZE length, PCRE2_SIZE start_offset,                \
                   uint32_t options, pcre2_match_data *match_data,            \
                   pcre2_match_context *mcontext, int *workspace,             \
                   PCRE2_SIZE wscount);                                       \
                                                                              \
-  PCRE2_EXP_DECL PCRE2_SPTR PCRE2_CALL_CONVENTION                            \
+  PCRE2_EXP_DECL PCRE2_SPTR PCRE2_NULLABLE PCRE2_CALL_CONVENTION             \
   pcre2_get_mark(pcre2_match_data *match_data);                              \
                                                                              \
   PCRE2_EXP_DECL PCRE2_SIZE PCRE2_CALL_CONVENTION                            \
@@ -866,30 +881,34 @@ information. */
   PCRE2_EXP_DECL uint32_t PCRE2_CALL_CONVENTION                              \
   pcre2_get_ovector_count(pcre2_match_data *match_data);                     \
                                                                              \
-  PCRE2_EXP_DECL PCRE2_SIZE *PCRE2_CALL_CONVENTION                           \
+  PCRE2_EXP_DECL PCRE2_SIZE *PCRE2_UNSAFE_INDEXABLE PCRE2_CALL_CONVENTION     \
   pcre2_get_ovector_pointer(pcre2_match_data *match_data);                   \
                                                                              \
   PCRE2_EXP_DECL PCRE2_SIZE PCRE2_CALL_CONVENTION                            \
   pcre2_get_startchar(pcre2_match_data *match_data);                         \
                                                                              \
-  PCRE2_EXP_DECL PCRE2_SPTR PCRE2_CALL_CONVENTION                            \
+  PCRE2_EXP_DECL PCRE2_SPTR PCRE2_NULLABLE PCRE2_CALL_CONVENTION             \
   pcre2_get_subject(pcre2_match_data *match_data, PCRE2_SIZE *lengthptr);    \
                                                                              \
   PCRE2_EXP_DECL int PCRE2_CALL_CONVENTION                                   \
-  pcre2_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length, \
+  pcre2_match(const pcre2_code *code,                                        \
+              PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE subject, PCRE2_SIZE length,  \
               PCRE2_SIZE start_offset, uint32_t options,                     \
-              pcre2_match_data *match_data, pcre2_match_context *mcontext);  \
+              pcre2_match_data *match_data,                                  \
+              pcre2_match_context *PCRE2_NULLABLE mcontext);                 \
                                                                              \
-  PCRE2_EXP_DECL pcre2_match_data *PCRE2_CALL_CONVENTION                     \
+  PCRE2_EXP_DECL pcre2_match_data *PCRE2_OWNED PCRE2_NULLABLE                \
+  PCRE2_CALL_CONVENTION                                                      \
   pcre2_match_data_create(uint32_t oveccount,                                \
-                          pcre2_general_context *gcontext);                  \
+                          pcre2_general_context *PCRE2_NULLABLE gcontext);   \
                                                                              \
-  PCRE2_EXP_DECL pcre2_match_data *PCRE2_CALL_CONVENTION                     \
+  PCRE2_EXP_DECL pcre2_match_data *PCRE2_OWNED PCRE2_NULLABLE                \
+  PCRE2_CALL_CONVENTION                                                      \
   pcre2_match_data_create_from_pattern(const pcre2_code *code,               \
-                                       pcre2_general_context *gcontext);     \
+                                       pcre2_general_context *PCRE2_NULLABLE gcontext); \
                                                                              \
   PCRE2_EXP_DECL void PCRE2_CALL_CONVENTION                                  \
-  pcre2_match_data_free(pcre2_match_data *match_data);                       \
+  pcre2_match_data_free(pcre2_match_data *PCRE2_OWNED PCRE2_NULLABLE match_data); \
                                                                              \
   PCRE2_EXP_DECL int PCRE2_CALL_CONVENTION                                   \
   pcre2_next_match(pcre2_match_data *match_data, PCRE2_SIZE *pstart_offset,  \
@@ -974,10 +993,10 @@ information. */
 
 #define PCRE2_SUBSTITUTE_FUNCTION                                            \
   PCRE2_EXP_DECL int PCRE2_CALL_CONVENTION                                   \
-  pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject,               \
+  pcre2_substitute(const pcre2_code *code, PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE subject, \
                    PCRE2_SIZE length, PCRE2_SIZE start_offset,               \
                    uint32_t options, pcre2_match_data *match_data,           \
-                   pcre2_match_context *mcontext, PCRE2_SPTR replacement,    \
+                   pcre2_match_context *mcontext, PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE replacement, \
                    PCRE2_SIZE rlength, PCRE2_UCHAR *buffer,                  \
                    PCRE2_SIZE *blength);
 
@@ -989,7 +1008,7 @@ information. */
   pcre2_converted_pattern_free(PCRE2_UCHAR *converted);                      \
                                                                              \
   PCRE2_EXP_DECL int PCRE2_CALL_CONVENTION                                   \
-  pcre2_pattern_convert(PCRE2_SPTR pattern, PCRE2_SIZE plength,              \
+  pcre2_pattern_convert(PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE pattern, PCRE2_SIZE plength, \
                         uint32_t options, PCRE2_UCHAR **buffptr,             \
                         PCRE2_SIZE *bufflenptr,                              \
                         pcre2_convert_context *ccontext);
@@ -1005,14 +1024,14 @@ information. */
   pcre2_jit_free_unused_memory(pcre2_general_context *gcontext);             \
                                                                              \
   PCRE2_EXP_DECL int PCRE2_CALL_CONVENTION                                   \
-  pcre2_jit_match(const pcre2_code *code, PCRE2_SPTR subject,                \
+  pcre2_jit_match(const pcre2_code *code, PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE subject, \
                   PCRE2_SIZE length, PCRE2_SIZE start_offset,                \
                   uint32_t options, pcre2_match_data *match_data,            \
                   pcre2_match_context *mcontext);                            \
                                                                              \
   PCRE2_EXP_DECL void PCRE2_CALL_CONVENTION                                  \
   pcre2_jit_stack_assign(pcre2_match_context *mcontext,                      \
-                         pcre2_jit_callback callback, void *callback_data);  \
+                         pcre2_jit_callback PCRE2_NULLABLE callback, void *PCRE2_NULLABLE callback_data);  \
                                                                              \
   PCRE2_EXP_DECL pcre2_jit_stack *PCRE2_CALL_CONVENTION                      \
   pcre2_jit_stack_create(size_t startsize, size_t maxsize,                   \
@@ -1026,7 +1045,8 @@ information. */
 
 #define PCRE2_OTHER_FUNCTIONS                                                \
   PCRE2_EXP_DECL int PCRE2_CALL_CONVENTION                                   \
-  pcre2_get_error_message(int errorcode, PCRE2_UCHAR *buffer,                \
+  pcre2_get_error_message(int errorcode,                                     \
+                          PCRE2_UCHAR *PCRE2_COUNTED_BY(bufflen) buffer,     \
                           PCRE2_SIZE bufflen);                               \
                                                                              \
   PCRE2_EXP_DECL const uint8_t *PCRE2_CALL_CONVENTION                        \

@@ -41,6 +41,52 @@ POSSIBILITY OF SUCH DAMAGE.
 
 #include "pcre2_internal.h"
 
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+typedef uint32_t *PCRE2_LOCAL_U32_SINGLE __single;
+typedef PCRE2_UCHAR *PCRE2_LOCAL_UCHAR_SINGLE __single;
+#define PCRE2_LOCAL_UNSAFE __unsafe
+#define PCRE2_LOCAL_NULL_TERMINATED __null_terminated
+#else
+typedef uint32_t *PCRE2_LOCAL_U32_SINGLE;
+typedef PCRE2_UCHAR *PCRE2_LOCAL_UCHAR_SINGLE;
+#define PCRE2_LOCAL_UNSAFE
+#define PCRE2_LOCAL_NULL_TERMINATED
+#endif
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_U32_SINGLE
+forge_config_u32(void *p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(uint32_t *, p);
+#else
+  return (PCRE2_LOCAL_U32_SINGLE)p;
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_UCHAR_SINGLE
+forge_config_uchar(void *p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_UCHAR *, p);
+#else
+  return (PCRE2_LOCAL_UCHAR_SINGLE)p;
+#endif
+}
+
+static void
+config_set_u32(void *where, uint32_t value)
+{
+  *forge_config_u32(where) = value;
+}
+
+static int
+config_copy_string(void *where, const char *PCRE2_LOCAL_NULL_TERMINATED v)
+{
+  if (where == NULL)
+    return (int)(1 + strlen(v));
+  return (int)(1 + PRIV(strcpy_c8)(forge_config_uchar(where), v));
+}
+
 
 
 /* These macros are the standard way of turning unquoted text into C strings.
@@ -112,11 +158,11 @@ pcre2_config(uint32_t what, void *where)
     return PCRE2_ERROR_BADOPTION;
 
   case PCRE2_CONFIG_BSR:
-    *((uint32_t *)where) = BSR_DEFAULT;
+    config_set_u32(where, BSR_DEFAULT);
     break;
 
   case PCRE2_CONFIG_COMPILED_WIDTHS:
-    *((uint32_t *)where) = 0
+    config_set_u32(where, 0
 #ifdef SUPPORT_PCRE2_8
                            + (1 << 0)
 #endif
@@ -126,26 +172,26 @@ pcre2_config(uint32_t what, void *where)
 #ifdef SUPPORT_PCRE2_32
                            + (1 << 2)
 #endif
-        ;
+        );
     break;
 
   case PCRE2_CONFIG_DEPTHLIMIT:
-    *((uint32_t *)where) = MATCH_LIMIT_DEPTH;
+    config_set_u32(where, MATCH_LIMIT_DEPTH);
     break;
 
   case PCRE2_CONFIG_EFFECTIVE_LINKSIZE:
-    *((uint32_t *)where) = LINK_SIZE * sizeof(PCRE2_UCHAR);
+    config_set_u32(where, LINK_SIZE * sizeof(PCRE2_UCHAR));
     break;
 
   case PCRE2_CONFIG_HEAPLIMIT:
-    *((uint32_t *)where) = HEAP_LIMIT;
+    config_set_u32(where, HEAP_LIMIT);
     break;
 
   case PCRE2_CONFIG_JIT:
 #ifdef SUPPORT_JIT
-    *((uint32_t *)where) = 1;
+    config_set_u32(where, 1);
 #else
-    *((uint32_t *)where) = 0;
+    config_set_u32(where, 0);
 #endif
     break;
 
@@ -153,62 +199,62 @@ pcre2_config(uint32_t what, void *where)
 #ifdef SUPPORT_JIT
     {
       const char *v = PRIV(jit_get_target)();
-      return (int)(1 + ((where == NULL) ? strlen(v) : PRIV(strcpy_c8)((PCRE2_UCHAR *)where, v)));
+      return config_copy_string(where, v);
     }
 #else
     return PCRE2_ERROR_BADOPTION;
 #endif
 
   case PCRE2_CONFIG_LINKSIZE:
-    *((uint32_t *)where) = (uint32_t)CONFIGURED_LINK_SIZE;
+    config_set_u32(where, (uint32_t)CONFIGURED_LINK_SIZE);
     break;
 
   case PCRE2_CONFIG_MATCHLIMIT:
-    *((uint32_t *)where) = MATCH_LIMIT;
+    config_set_u32(where, MATCH_LIMIT);
     break;
 
   case PCRE2_CONFIG_NEWLINE:
-    *((uint32_t *)where) = NEWLINE_DEFAULT;
+    config_set_u32(where, NEWLINE_DEFAULT);
     break;
 
   case PCRE2_CONFIG_NEVER_BACKSLASH_C:
 #ifdef NEVER_BACKSLASH_C
-    *((uint32_t *)where) = 1;
+    config_set_u32(where, 1);
 #else
-    *((uint32_t *)where) = 0;
+    config_set_u32(where, 0);
 #endif
     break;
 
   case PCRE2_CONFIG_PARENSLIMIT:
-    *((uint32_t *)where) = PARENS_NEST_LIMIT;
+    config_set_u32(where, PARENS_NEST_LIMIT);
     break;
 
     /* This is now obsolete. The stack is no longer used via recursion for
     handling backtracking in pcre2_match(). */
 
   case PCRE2_CONFIG_STACKRECURSE:
-    *((uint32_t *)where) = 0;
+    config_set_u32(where, 0);
     break;
 
   case PCRE2_CONFIG_TABLES_LENGTH:
-    *((uint32_t *)where) = TABLES_LENGTH;
+    config_set_u32(where, TABLES_LENGTH);
     break;
 
   case PCRE2_CONFIG_UNICODE_VERSION:
     {
 #if defined SUPPORT_UNICODE
-      const char *v = PRIV(unicode_version);
+      const char *PCRE2_LOCAL_NULL_TERMINATED v = PRIV(unicode_version);
 #else
-      const char *v = "Unicode not supported";
+      const char *PCRE2_LOCAL_NULL_TERMINATED v = "Unicode not supported";
 #endif
-      return (int)(1 + ((where == NULL) ? strlen(v) : PRIV(strcpy_c8)((PCRE2_UCHAR *)where, v)));
+      return config_copy_string(where, v);
     }
 
   case PCRE2_CONFIG_UNICODE:
 #if defined SUPPORT_UNICODE
-    *((uint32_t *)where) = 1;
+    config_set_u32(where, 1);
 #else
-    *((uint32_t *)where) = 0;
+    config_set_u32(where, 0);
 #endif
     break;
 
@@ -218,8 +264,9 @@ pcre2_config(uint32_t what, void *where)
       of tokens in release builds (when PCRE2_PRERELEASE is empty). This is valid as of C99, but
       historically some compilers did not support this. */
 
-      const char *v = XSTRING(PCRE2_MAJOR) "." XSTRING(PCRE2_MINOR) XSTRING(PCRE2_PRERELEASE) " " XSTRING(PCRE2_DATE);
-      return (int)(1 + ((where == NULL) ? strlen(v) : PRIV(strcpy_c8)((PCRE2_UCHAR *)where, v)));
+      const char *PCRE2_LOCAL_NULL_TERMINATED v =
+          XSTRING(PCRE2_MAJOR) "." XSTRING(PCRE2_MINOR) XSTRING(PCRE2_PRERELEASE) " " XSTRING(PCRE2_DATE);
+      return config_copy_string(where, v);
     }
   }
 

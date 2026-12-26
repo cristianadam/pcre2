@@ -45,6 +45,35 @@ into a UTF string. The behaviour is different for each code unit width. */
 
 #include "pcre2_internal.h"
 
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+typedef PCRE2_UCHAR *PCRE2_LOCAL_UCHAR_VIEW __bidi_indexable;
+#define PCRE2_LOCAL_UNSAFE __unsafe
+#else
+typedef PCRE2_UCHAR *PCRE2_LOCAL_UCHAR_VIEW;
+#define PCRE2_LOCAL_UNSAFE
+#endif
+
+#if PCRE2_CODE_UNIT_WIDTH == 8
+#define PCRE2_LOCAL_UTF_BUFFER_COUNT 4
+#elif PCRE2_CODE_UNIT_WIDTH == 16
+#define PCRE2_LOCAL_UTF_BUFFER_COUNT 2
+#else
+#define PCRE2_LOCAL_UTF_BUFFER_COUNT 1
+#endif
+
+/* The API promises room for a complete UTF character.  Keep that promise in a
+ * local bounded view rather than changing the internal function's ABI. */
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_UCHAR_VIEW
+forge_utf_buffer(PCRE2_UCHAR *buffer)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_UCHAR *, buffer,
+                                       PCRE2_LOCAL_UTF_BUFFER_COUNT * sizeof(*buffer));
+#else
+  return (PCRE2_LOCAL_UCHAR_VIEW)buffer;
+#endif
+}
+
 
 
 /* If SUPPORT_UNICODE is not defined, this function will never be called.
@@ -78,6 +107,8 @@ Returns:     number of code units placed in the buffer
 unsigned int
 PRIV(ord2utf)(uint32_t cvalue, PCRE2_UCHAR *buffer)
 {
+  PCRE2_LOCAL_UCHAR_VIEW out = forge_utf_buffer(buffer);
+
   /* Convert to UTF-8 */
 
 #if PCRE2_CODE_UNIT_WIDTH == 8
@@ -88,14 +119,14 @@ PRIV(ord2utf)(uint32_t cvalue, PCRE2_UCHAR *buffer)
   for (i = 0; i < 3; i++)
     if (cvalue <= (uint32_t)PRIV(utf8_table1)[i])
       break;
-  buffer += i;
+  out += i;
   for (unsigned int j = i; j != 0; j--)
   {
-    *buffer-- = 0x80 | (cvalue & 0x3f);
+    *out-- = 0x80 | (cvalue & 0x3f);
     cvalue >>= 6;
   }
 
-  *buffer = (PCRE2_UCHAR)(PRIV(utf8_table2)[i] | (int)cvalue);
+  *out = (PCRE2_UCHAR)(PRIV(utf8_table2)[i] | (int)cvalue);
   return i + 1;
 
   /* Convert to UTF-16 */
@@ -105,19 +136,19 @@ PRIV(ord2utf)(uint32_t cvalue, PCRE2_UCHAR *buffer)
 
   if (cvalue <= 0xffff)
   {
-    *buffer = (PCRE2_UCHAR)cvalue;
+    *out = (PCRE2_UCHAR)cvalue;
     return 1;
   }
 
   cvalue -= 0x10000;
-  *buffer++ = 0xd800 | (cvalue >> 10);
-  *buffer = 0xdc00 | (cvalue & 0x3ff);
+  *out++ = 0xd800 | (cvalue >> 10);
+  *out = 0xdc00 | (cvalue & 0x3ff);
   return 2;
 
   /* Convert to UTF-32 */
 
 #else
-  *buffer = (PCRE2_UCHAR)cvalue;
+  *out = (PCRE2_UCHAR)cvalue;
   return 1;
 #endif
 }

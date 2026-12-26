@@ -41,6 +41,120 @@ POSSIBILITY OF SUCH DAMAGE.
 
 #include "pcre2_internal.h"
 
+/* Complete the array declaration locally so its address is a constant
+ * initializer without changing the shared internal header. */
+extern const uint8_t PRIV(default_tables)[TABLES_LENGTH];
+
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+typedef void *PCRE2_LOCAL_VOID_SINGLE __single;
+typedef pcre2_memctl *PCRE2_LOCAL_MEMCTL_SINGLE __single;
+typedef pcre2_general_context *PCRE2_LOCAL_GENERAL_SINGLE __single;
+typedef pcre2_compile_context *PCRE2_LOCAL_COMPILE_SINGLE __single;
+typedef pcre2_match_context *PCRE2_LOCAL_MATCH_SINGLE __single;
+typedef pcre2_convert_context *PCRE2_LOCAL_CONVERT_SINGLE __single;
+#define PCRE2_LOCAL_UNSAFE __unsafe
+#else
+typedef void *PCRE2_LOCAL_VOID_SINGLE;
+typedef pcre2_memctl *PCRE2_LOCAL_MEMCTL_SINGLE;
+typedef pcre2_general_context *PCRE2_LOCAL_GENERAL_SINGLE;
+typedef pcre2_compile_context *PCRE2_LOCAL_COMPILE_SINGLE;
+typedef pcre2_match_context *PCRE2_LOCAL_MATCH_SINGLE;
+typedef pcre2_convert_context *PCRE2_LOCAL_CONVERT_SINGLE;
+#define PCRE2_LOCAL_UNSAFE
+#endif
+
+/* The public context declarations predate nullable annotations.  These tiny
+ * adapters keep the allocator ABI intact without annotating whole functions. */
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_VOID_SINGLE
+context_null_void(void)
+{
+  return NULL;
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_GENERAL_SINGLE
+context_null_general(void)
+{
+  return NULL;
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_COMPILE_SINGLE
+context_null_compile(void)
+{
+  return NULL;
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_MATCH_SINGLE
+context_null_match(void)
+{
+  return NULL;
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_CONVERT_SINGLE
+context_null_convert(void)
+{
+  return NULL;
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_MEMCTL_SINGLE
+forge_memctl_pointer(const void *PCRE2_NULLABLE p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(pcre2_memctl *, p);
+#else
+  return (PCRE2_LOCAL_MEMCTL_SINGLE)p;
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_GENERAL_SINGLE
+forge_general_allocation(void *p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(pcre2_general_context *, p);
+#else
+  return (PCRE2_LOCAL_GENERAL_SINGLE)p;
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_COMPILE_SINGLE
+forge_compile_allocation(void *p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(pcre2_compile_context *, p);
+#else
+  return (PCRE2_LOCAL_COMPILE_SINGLE)p;
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_MATCH_SINGLE
+forge_match_allocation(void *p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(pcre2_match_context *, p);
+#else
+  return (PCRE2_LOCAL_MATCH_SINGLE)p;
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_CONVERT_SINGLE
+forge_convert_allocation(void *p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(pcre2_convert_context *, p);
+#else
+  return (PCRE2_LOCAL_CONVERT_SINGLE)p;
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static void *
+forge_free_pointer(const void *PCRE2_NULLABLE p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(void *, p);
+#else
+  return (void *)p;
+#endif
+}
+
 
 
 /*************************************************
@@ -50,15 +164,18 @@ POSSIBILITY OF SUCH DAMAGE.
 /* Ignore the "user data" argument in each case. */
 
 static void *
-default_malloc(size_t size, void *data)
+default_malloc(size_t size, void *PCRE2_NULLABLE data)
 {
   (void)data;
-  return malloc(size);
+  PCRE2_LOCAL_VOID_SINGLE yield = malloc(size);
+  if (yield == NULL)
+    return context_null_void();
+  return yield;
 }
 
 
 static void
-default_free(void *block, void *data)
+default_free(void *block, void *PCRE2_NULLABLE data)
 {
   (void)data;
   free(block);
@@ -83,16 +200,17 @@ Returns:      pointer to memory or NULL on failure
 extern void *
 PRIV(memctl_malloc)(size_t size, pcre2_memctl *memctl)
 {
-  void *yield = (memctl == NULL) ? malloc(size) : memctl->malloc(size, memctl->memory_data);
+  PCRE2_LOCAL_VOID_SINGLE yield =
+      (memctl == NULL) ? malloc(size) : memctl->malloc(size, memctl->memory_data);
   if (yield == NULL)
-    return NULL;
+    return context_null_void();
 
-  pcre2_memctl *newmemctl = (pcre2_memctl *)yield;
+  PCRE2_LOCAL_MEMCTL_SINGLE newmemctl = forge_memctl_pointer(yield);
   if (memctl == NULL)
   {
     newmemctl->malloc = default_malloc;
     newmemctl->free = default_free;
-    newmemctl->memory_data = NULL;
+    memset(&newmemctl->memory_data, 0, sizeof(newmemctl->memory_data));
   }
   else
   {
@@ -112,20 +230,30 @@ PRIV(memctl_malloc)(size_t size, pcre2_memctl *memctl)
 management functions when a general context is supplied. */
 
 PCRE2_EXP_DEFN pcre2_general_context *PCRE2_CALL_CONVENTION
-pcre2_general_context_create(void *(*private_malloc)(size_t size, void *memory_data),
-                             void (*private_free)(void *ptr, void *memory_data), void *memory_data)
+pcre2_general_context_create(void *(*PCRE2_NULLABLE private_malloc)(size_t size, void *PCRE2_NULLABLE memory_data),
+                             void (*PCRE2_NULLABLE private_free)(void *ptr, void *PCRE2_NULLABLE memory_data), void *PCRE2_NULLABLE memory_data)
 {
+  void *(*malloc_fn)(size_t, void *PCRE2_NULLABLE);
+  void (*free_fn)(void *, void *PCRE2_NULLABLE);
+
   if (private_malloc == NULL)
-    private_malloc = default_malloc;
+    malloc_fn = default_malloc;
+  else
+    malloc_fn = private_malloc;
   if (private_free == NULL)
-    private_free = default_free;
+    free_fn = default_free;
+  else
+    free_fn = private_free;
 
-  pcre2_general_context *gcontext = private_malloc(sizeof(pcre2_real_general_context), memory_data);
-  if (gcontext == NULL)
-    return NULL;
+  PCRE2_LOCAL_VOID_SINGLE allocation =
+      malloc_fn(sizeof(pcre2_real_general_context), memory_data);
+  if (allocation == NULL)
+    return context_null_general();
 
-  gcontext->memctl.malloc = private_malloc;
-  gcontext->memctl.free = private_free;
+  PCRE2_LOCAL_GENERAL_SINGLE gcontext = forge_general_allocation(allocation);
+
+  gcontext->memctl.malloc = malloc_fn;
+  gcontext->memctl.free = free_fn;
   gcontext->memctl.memory_data = memory_data;
   return gcontext;
 }
@@ -135,18 +263,16 @@ pcre2_general_context_create(void *(*private_malloc)(size_t size, void *memory_d
 when no context is supplied to the compile function. */
 
 pcre2_compile_context PRIV(default_compile_context) = {
-  { default_malloc, default_free, NULL }, // Default memory handling
-  NULL,                                   // Stack guard
-  NULL,                                   // Stack guard data
-  PRIV(default_tables),                   // Character tables
-  PCRE2_UNSET,                            // Max pattern length
-  PCRE2_UNSET,                            // Max pattern compiled length
-  BSR_DEFAULT,                            // Backslash R default
-  NEWLINE_DEFAULT,                        // Newline convention
-  PARENS_NEST_LIMIT,                      // As it says
-  0,                                      // Extra options
-  MAX_VARLOOKBEHIND,                      // As it says
-  PCRE2_OPTIMIZATION_ALL,                 // All optimizations enabled
+  .memctl = { default_malloc, default_free }, // Default memory handling
+  .tables = PRIV(default_tables),             // Character tables
+  .max_pattern_length = PCRE2_UNSET,          // Max pattern length
+  .max_pattern_compiled_length = PCRE2_UNSET, // Max pattern compiled length
+  .bsr_convention = BSR_DEFAULT,              // Backslash R default
+  .newline_convention = NEWLINE_DEFAULT,      // Newline convention
+  .parens_nest_limit = PARENS_NEST_LIMIT,     // As it says
+  .extra_options = 0,                         // Extra options
+  .max_varlookbehind = MAX_VARLOOKBEHIND,     // As it says
+  .optimization_flags = PCRE2_OPTIMIZATION_ALL, // All optimizations enabled
 };
 
 /* The create function copies the default into the new memory, but must
@@ -155,10 +281,12 @@ override the default memory handling functions if a gcontext was provided. */
 PCRE2_EXP_DEFN pcre2_compile_context *PCRE2_CALL_CONVENTION
 pcre2_compile_context_create(pcre2_general_context *gcontext)
 {
-  pcre2_compile_context *ccontext =
-      PRIV(memctl_malloc)(sizeof(pcre2_real_compile_context), (pcre2_memctl *)gcontext);
-  if (ccontext == NULL)
-    return NULL;
+  PCRE2_LOCAL_VOID_SINGLE allocation =
+      PRIV(memctl_malloc)(sizeof(pcre2_real_compile_context), forge_memctl_pointer(gcontext));
+  if (allocation == NULL)
+    return context_null_compile();
+
+  PCRE2_LOCAL_COMPILE_SINGLE ccontext = forge_compile_allocation(allocation);
 
   *ccontext = PRIV(default_compile_context);
   if (gcontext != NULL)
@@ -171,21 +299,11 @@ pcre2_compile_context_create(pcre2_general_context *gcontext)
 when no context is supplied to a match function. */
 
 pcre2_match_context PRIV(default_match_context) = {
-  { default_malloc, default_free, NULL },
-#ifdef SUPPORT_JIT
-  NULL, // JIT callback
-  NULL, // JIT callback data
-#endif
-  NULL,        // Callout function
-  NULL,        // Callout data
-  NULL,        // Substitute callout function
-  NULL,        // Substitute callout data
-  NULL,        // Substitute case callout function
-  NULL,        // Substitute case callout data
-  PCRE2_UNSET, // Offset limit
-  HEAP_LIMIT,
-  MATCH_LIMIT,
-  MATCH_LIMIT_DEPTH,
+  .memctl = { default_malloc, default_free },
+  .offset_limit = PCRE2_UNSET,
+  .heap_limit = HEAP_LIMIT,
+  .match_limit = MATCH_LIMIT,
+  .depth_limit = MATCH_LIMIT_DEPTH,
 };
 
 /* The create function copies the default into the new memory, but must
@@ -194,10 +312,12 @@ override the default memory handling functions if a gcontext was provided. */
 PCRE2_EXP_DEFN pcre2_match_context *PCRE2_CALL_CONVENTION
 pcre2_match_context_create(pcre2_general_context *gcontext)
 {
-  pcre2_match_context *mcontext =
-      PRIV(memctl_malloc)(sizeof(pcre2_real_match_context), (pcre2_memctl *)gcontext);
-  if (mcontext == NULL)
-    return NULL;
+  PCRE2_LOCAL_VOID_SINGLE allocation =
+      PRIV(memctl_malloc)(sizeof(pcre2_real_match_context), forge_memctl_pointer(gcontext));
+  if (allocation == NULL)
+    return context_null_match();
+
+  PCRE2_LOCAL_MATCH_SINGLE mcontext = forge_match_allocation(allocation);
 
   *mcontext = PRIV(default_match_context);
   if (gcontext != NULL)
@@ -210,13 +330,13 @@ pcre2_match_context_create(pcre2_general_context *gcontext)
 when no context is supplied to the convert function. */
 
 pcre2_convert_context PRIV(default_convert_context) = {
-  { default_malloc, default_free, NULL }, // Default memory handling
+  .memctl = { default_malloc, default_free }, // Default memory handling
 #ifdef _WIN32
-  CHAR_BACKSLASH,    // Default path separator
-  CHAR_GRAVE_ACCENT, // Default escape character
+  .glob_separator = CHAR_BACKSLASH,    // Default path separator
+  .glob_escape = CHAR_GRAVE_ACCENT, // Default escape character
 #else                /* Not Windows */
-  CHAR_SLASH,     // Default path separator
-  CHAR_BACKSLASH, // Default escape character
+  .glob_separator = CHAR_SLASH,     // Default path separator
+  .glob_escape = CHAR_BACKSLASH, // Default escape character
 #endif
 };
 
@@ -226,10 +346,12 @@ override the default memory handling functions if a gcontext was provided. */
 PCRE2_EXP_DEFN pcre2_convert_context *PCRE2_CALL_CONVENTION
 pcre2_convert_context_create(pcre2_general_context *gcontext)
 {
-  pcre2_convert_context *ccontext =
-      PRIV(memctl_malloc)(sizeof(pcre2_real_convert_context), (pcre2_memctl *)gcontext);
-  if (ccontext == NULL)
-    return NULL;
+  PCRE2_LOCAL_VOID_SINGLE allocation =
+      PRIV(memctl_malloc)(sizeof(pcre2_real_convert_context), forge_memctl_pointer(gcontext));
+  if (allocation == NULL)
+    return context_null_convert();
+
+  PCRE2_LOCAL_CONVERT_SINGLE ccontext = forge_convert_allocation(allocation);
 
   *ccontext = PRIV(default_convert_context);
   if (gcontext != NULL)
@@ -246,12 +368,14 @@ PCRE2_EXP_DEFN pcre2_general_context *PCRE2_CALL_CONVENTION
 pcre2_general_context_copy(pcre2_general_context *gcontext)
 {
   if (gcontext == NULL)
-    return NULL;
+    return context_null_general();
 
-  pcre2_general_context *newcontext =
+  PCRE2_LOCAL_VOID_SINGLE allocation =
       gcontext->memctl.malloc(sizeof(pcre2_real_general_context), gcontext->memctl.memory_data);
-  if (newcontext == NULL)
-    return NULL;
+  if (allocation == NULL)
+    return context_null_general();
+
+  PCRE2_LOCAL_GENERAL_SINGLE newcontext = forge_general_allocation(allocation);
 
   memcpy(newcontext, gcontext, sizeof(pcre2_real_general_context));
   return newcontext;
@@ -262,12 +386,14 @@ PCRE2_EXP_DEFN pcre2_compile_context *PCRE2_CALL_CONVENTION
 pcre2_compile_context_copy(pcre2_compile_context *ccontext)
 {
   if (ccontext == NULL)
-    return NULL;
+    return context_null_compile();
 
-  pcre2_compile_context *newcontext =
+  PCRE2_LOCAL_VOID_SINGLE allocation =
       ccontext->memctl.malloc(sizeof(pcre2_real_compile_context), ccontext->memctl.memory_data);
-  if (newcontext == NULL)
-    return NULL;
+  if (allocation == NULL)
+    return context_null_compile();
+
+  PCRE2_LOCAL_COMPILE_SINGLE newcontext = forge_compile_allocation(allocation);
 
   memcpy(newcontext, ccontext, sizeof(pcre2_real_compile_context));
   return newcontext;
@@ -278,12 +404,14 @@ PCRE2_EXP_DEFN pcre2_match_context *PCRE2_CALL_CONVENTION
 pcre2_match_context_copy(pcre2_match_context *mcontext)
 {
   if (mcontext == NULL)
-    return NULL;
+    return context_null_match();
 
-  pcre2_match_context *newcontext =
+  PCRE2_LOCAL_VOID_SINGLE allocation =
       mcontext->memctl.malloc(sizeof(pcre2_real_match_context), mcontext->memctl.memory_data);
-  if (newcontext == NULL)
-    return NULL;
+  if (allocation == NULL)
+    return context_null_match();
+
+  PCRE2_LOCAL_MATCH_SINGLE newcontext = forge_match_allocation(allocation);
 
   memcpy(newcontext, mcontext, sizeof(pcre2_real_match_context));
   return newcontext;
@@ -294,12 +422,14 @@ PCRE2_EXP_DEFN pcre2_convert_context *PCRE2_CALL_CONVENTION
 pcre2_convert_context_copy(pcre2_convert_context *ccontext)
 {
   if (ccontext == NULL)
-    return NULL;
+    return context_null_convert();
 
-  pcre2_convert_context *newcontext =
+  PCRE2_LOCAL_VOID_SINGLE allocation =
       ccontext->memctl.malloc(sizeof(pcre2_real_convert_context), ccontext->memctl.memory_data);
-  if (newcontext == NULL)
-    return NULL;
+  if (allocation == NULL)
+    return context_null_convert();
+
+  PCRE2_LOCAL_CONVERT_SINGLE newcontext = forge_convert_allocation(allocation);
 
   memcpy(newcontext, ccontext, sizeof(pcre2_real_convert_context));
   return newcontext;
@@ -314,7 +444,7 @@ PCRE2_EXP_DEFN void PCRE2_CALL_CONVENTION
 pcre2_general_context_free(pcre2_general_context *gcontext)
 {
   if (gcontext != NULL)
-    gcontext->memctl.free(gcontext, gcontext->memctl.memory_data);
+    gcontext->memctl.free(forge_free_pointer(gcontext), gcontext->memctl.memory_data);
 }
 
 
@@ -322,7 +452,7 @@ PCRE2_EXP_DEFN void PCRE2_CALL_CONVENTION
 pcre2_compile_context_free(pcre2_compile_context *ccontext)
 {
   if (ccontext != NULL)
-    ccontext->memctl.free(ccontext, ccontext->memctl.memory_data);
+    ccontext->memctl.free(forge_free_pointer(ccontext), ccontext->memctl.memory_data);
 }
 
 
@@ -330,7 +460,7 @@ PCRE2_EXP_DEFN void PCRE2_CALL_CONVENTION
 pcre2_match_context_free(pcre2_match_context *mcontext)
 {
   if (mcontext != NULL)
-    mcontext->memctl.free(mcontext, mcontext->memctl.memory_data);
+    mcontext->memctl.free(forge_free_pointer(mcontext), mcontext->memctl.memory_data);
 }
 
 
@@ -338,7 +468,7 @@ PCRE2_EXP_DEFN void PCRE2_CALL_CONVENTION
 pcre2_convert_context_free(pcre2_convert_context *ccontext)
 {
   if (ccontext != NULL)
-    ccontext->memctl.free(ccontext, ccontext->memctl.memory_data);
+    ccontext->memctl.free(forge_free_pointer(ccontext), ccontext->memctl.memory_data);
 }
 
 
@@ -476,7 +606,7 @@ pcre2_set_compile_extra_options(pcre2_compile_context *ccontext, uint32_t option
 
 PCRE2_EXP_DEFN int PCRE2_CALL_CONVENTION
 pcre2_set_compile_recursion_guard(pcre2_compile_context *ccontext,
-                                  int (*guard)(uint32_t depth, void *user_data), void *user_data)
+                                  int (*PCRE2_NULLABLE guard)(uint32_t depth, void *PCRE2_NULLABLE user_data), void *PCRE2_NULLABLE user_data)
 {
   PCRE2_ASSERT(ccontext != NULL);
   ccontext->stack_guard = guard;
@@ -521,8 +651,9 @@ pcre2_set_optimize(pcre2_compile_context *ccontext, uint32_t directive)
 
 PCRE2_EXP_DEFN int PCRE2_CALL_CONVENTION
 pcre2_set_callout(pcre2_match_context *mcontext,
-                  int (*callout)(pcre2_callout_block *callout_block, void *callout_data),
-                  void *callout_data)
+                  int (*PCRE2_NULLABLE callout)(pcre2_callout_block *callout_block,
+                                                void *PCRE2_NULLABLE callout_data),
+                  void *PCRE2_NULLABLE callout_data)
 {
   PCRE2_ASSERT(mcontext != NULL);
   mcontext->callout = callout;
@@ -533,9 +664,9 @@ pcre2_set_callout(pcre2_match_context *mcontext,
 PCRE2_EXP_DEFN int PCRE2_CALL_CONVENTION
 pcre2_set_substitute_callout(
     pcre2_match_context *mcontext,
-    int (*substitute_callout)(pcre2_substitute_callout_block *callout_block,
-                              void *substitute_callout_data),
-    void *substitute_callout_data)
+    int (*PCRE2_NULLABLE substitute_callout)(pcre2_substitute_callout_block *callout_block,
+                              void *PCRE2_NULLABLE substitute_callout_data),
+    void *PCRE2_NULLABLE substitute_callout_data)
 {
   PCRE2_ASSERT(mcontext != NULL);
   mcontext->substitute_callout = substitute_callout;
@@ -546,10 +677,10 @@ pcre2_set_substitute_callout(
 PCRE2_EXP_DEFN int PCRE2_CALL_CONVENTION
 pcre2_set_substitute_case_callout(
     pcre2_match_context *mcontext,
-    PCRE2_SIZE (*substitute_case_callout)(PCRE2_SPTR input, PCRE2_SIZE input_length,
+    PCRE2_SIZE (*PCRE2_NULLABLE substitute_case_callout)(PCRE2_SPTR input, PCRE2_SIZE input_length,
                                           PCRE2_UCHAR *output, PCRE2_SIZE output_capacity,
-                                          int case_operation, void *substitute_case_callout_data),
-    void *substitute_case_callout_data)
+                                          int case_operation, void *PCRE2_NULLABLE substitute_case_callout_data),
+    void *PCRE2_NULLABLE substitute_case_callout_data)
 {
   PCRE2_ASSERT(mcontext != NULL);
   mcontext->substitute_case_callout = substitute_case_callout;

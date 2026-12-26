@@ -46,6 +46,80 @@ functions work only on 8-bit data. */
 
 #include "pcre2_internal.h"
 
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+typedef PCRE2_SPTR PCRE2_LOCAL_SPTR_VIEW __bidi_indexable;
+typedef PCRE2_UCHAR *PCRE2_LOCAL_UCHAR_VIEW __bidi_indexable;
+typedef const char *PCRE2_LOCAL_C8_VIEW __bidi_indexable;
+typedef PCRE2_SPTR PCRE2_LOCAL_TERM_PTR __single __terminated_by(0);
+typedef const char *PCRE2_LOCAL_C8_TERM_PTR __single __terminated_by(0);
+#  define PCRE2_LOCAL_UNSAFE __unsafe
+#else
+typedef PCRE2_SPTR PCRE2_LOCAL_SPTR_VIEW;
+typedef PCRE2_UCHAR *PCRE2_LOCAL_UCHAR_VIEW;
+typedef const char *PCRE2_LOCAL_C8_VIEW;
+typedef PCRE2_SPTR PCRE2_LOCAL_TERM_PTR;
+typedef const char *PCRE2_LOCAL_C8_TERM_PTR;
+#  define PCRE2_LOCAL_UNSAFE
+#endif
+
+/* The legacy string interfaces do not carry lengths.  Give their cursors a
+ * bounded view at the point where the terminating zero is known. */
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_SPTR_VIEW
+string_view(PCRE2_SPTR str)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_null_terminated_to_indexable(
+      __unsafe_forge_single(PCRE2_LOCAL_TERM_PTR, str));
+#else
+  return str;
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_C8_VIEW
+c8_string_view(const char *str)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_null_terminated_to_indexable(
+      __unsafe_forge_single(PCRE2_LOCAL_C8_TERM_PTR, str));
+#else
+  return str;
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_SPTR_VIEW
+string_length_view(PCRE2_SPTR str, size_t length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, str, length * sizeof(*str));
+#else
+  (void)length;
+  return str;
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_C8_VIEW
+c8_length_view(const char *str, size_t length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(const char *, str, length * sizeof(*str));
+#else
+  (void)length;
+  return str;
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_UCHAR_VIEW
+string_destination_view(PCRE2_UCHAR *str, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_UCHAR *, str,
+                                       (length + 1) * sizeof(*str));
+#else
+  (void)length;
+  return str;
+#endif
+}
+
 
 
 /*************************************************
@@ -63,11 +137,13 @@ Returns:      0, 1, or -1
 int
 PRIV(strcmp)(PCRE2_SPTR str1, PCRE2_SPTR str2)
 {
+  PCRE2_LOCAL_SPTR_VIEW p1 = string_view(str1);
+  PCRE2_LOCAL_SPTR_VIEW p2 = string_view(str2);
   PCRE2_UCHAR c1, c2;
-  while (*str1 != '\0' || *str2 != '\0')
+  while (*p1 != '\0' || *p2 != '\0')
   {
-    c1 = *str1++;
-    c2 = *str2++;
+    c1 = *p1++;
+    c2 = *p2++;
     if (c1 != c2)
       return ((c1 > c2) << 1) - 1;
   }
@@ -93,11 +169,13 @@ Returns:      0, 1, or -1
 int
 PRIV(strcmp_c8)(PCRE2_SPTR str1, const char *str2)
 {
+  PCRE2_LOCAL_SPTR_VIEW p1 = string_view(str1);
+  PCRE2_LOCAL_C8_VIEW p2 = c8_string_view(str2);
   PCRE2_UCHAR c1, c2;
-  while (*str1 != '\0' || *str2 != '\0')
+  while (*p1 != '\0' || *p2 != '\0')
   {
-    c1 = *str1++;
-    c2 = *str2++;
+    c1 = *p1++;
+    c2 = *p2++;
     if (c1 != c2)
       return ((c1 > c2) << 1) - 1;
   }
@@ -122,11 +200,13 @@ Returns:      0, 1, or -1
 int
 PRIV(strncmp)(PCRE2_SPTR str1, PCRE2_SPTR str2, size_t len)
 {
+  PCRE2_LOCAL_SPTR_VIEW p1 = string_length_view(str1, len);
+  PCRE2_LOCAL_SPTR_VIEW p2 = string_length_view(str2, len);
   PCRE2_UCHAR c1, c2;
   for (; len > 0; len--)
   {
-    c1 = *str1++;
-    c2 = *str2++;
+    c1 = *p1++;
+    c2 = *p2++;
     if (c1 != c2)
       return ((c1 > c2) << 1) - 1;
   }
@@ -153,11 +233,13 @@ Returns:      0, 1, or -1
 int
 PRIV(strncmp_c8)(PCRE2_SPTR str1, const char *str2, size_t len)
 {
+  PCRE2_LOCAL_SPTR_VIEW p1 = string_length_view(str1, len);
+  PCRE2_LOCAL_C8_VIEW p2 = c8_length_view(str2, len);
   PCRE2_UCHAR c1, c2;
   for (; len > 0; len--)
   {
-    c1 = *str1++;
-    c2 = *str2++;
+    c1 = *p1++;
+    c2 = *p2++;
     if (c1 != c2)
       return ((c1 > c2) << 1) - 1;
   }
@@ -178,8 +260,9 @@ Returns:     the length
 PCRE2_SIZE
 PRIV(strlen)(PCRE2_SPTR str)
 {
+  PCRE2_LOCAL_SPTR_VIEW p = string_view(str);
   PCRE2_SIZE c = 0;
-  while (*str++ != 0)
+  while (*p++ != 0)
     c++;
   return c;
 }
@@ -199,11 +282,18 @@ Returns:   the number of code units used (excluding trailing zero)
 PCRE2_SIZE
 PRIV(strcpy_c8)(PCRE2_UCHAR *str1, const char *str2)
 {
-  PCRE2_UCHAR *t = str1;
-  while (*str2 != 0)
-    *t++ = *str2++;
+  PCRE2_LOCAL_C8_VIEW s = c8_string_view(str2);
+  PCRE2_SIZE length = 0;
+  while (*s++ != 0)
+    length++;
+
+  PCRE2_LOCAL_UCHAR_VIEW base = string_destination_view(str1, length);
+  PCRE2_LOCAL_UCHAR_VIEW t = base;
+  s = c8_string_view(str2);
+  while (*s != 0)
+    *t++ = *s++;
   *t = 0;
-  return t - str1;
+  return t - base;
 }
 
 /* End of pcre2_string_utils.c */

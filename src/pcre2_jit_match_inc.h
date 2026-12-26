@@ -50,17 +50,26 @@ POSSIBILITY OF SUCH DAMAGE.
 
 #ifdef SUPPORT_JIT
 
+static jit_function
+jit_function_from_void(void * JIT_NULLABLE p)
+{
+  jit_function f;
+  void * JIT_OBJECT JIT_NULLABLE raw = p;
+  JIT_UNSAFE { memcpy(&f, &raw, sizeof(raw)); }
+  return f;
+}
+
 static SLJIT_NOINLINE int
 jit_machine_stack_exec(jit_arguments *arguments, jit_function executable_func)
 {
   sljit_u8 local_space[MACHINE_STACK_SIZE];
   struct sljit_stack local_stack;
 
-  local_stack.min_start = local_space;
-  local_stack.start = local_space;
-  local_stack.end = local_space + MACHINE_STACK_SIZE;
-  local_stack.top = local_space + MACHINE_STACK_SIZE;
-  arguments->stack = &local_stack;
+  local_stack.min_start = SLJIT_FORGE_SINGLE(sljit_u8 *, local_space);
+  local_stack.start = SLJIT_FORGE_SINGLE(sljit_u8 *, local_space);
+  local_stack.end = SLJIT_FORGE_SINGLE(sljit_u8 *, (sljit_up)local_space + MACHINE_STACK_SIZE);
+  local_stack.top = SLJIT_FORGE_SINGLE(sljit_u8 *, (sljit_up)local_space + MACHINE_STACK_SIZE);
+  JIT_UNSAFE { arguments->stack = &local_stack; }
   return executable_func(arguments);
 }
 
@@ -88,8 +97,30 @@ Returns:          > 0 => success; value is the number of ovector pairs filled
                  < -1 => some kind of unexpected problem
 */
 
+/* JIT is a public entry point too, so handle the same zero-terminated
+contract as the interpreter.  The scan is deliberately a tiny unsafe adapter;
+the JIT itself receives a bounded view only after the length is resolved. */
+static PCRE2_SIZE
+jit_strlen(const PCRE2_UCHAR * PCRE2_UNSAFE_INDEXABLE str)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  const PCRE2_UCHAR * PCRE2_UNSAFE_INDEXABLE p;
+  const PCRE2_UCHAR * PCRE2_UNSAFE_INDEXABLE start;
+  JIT_UNSAFE {
+    p = str;
+    start = p;
+    while (*p != 0)
+      p++;
+    return (PCRE2_SIZE)(p - start);
+  }
+#else
+  return PRIV(strlen)(str);
+#endif
+}
+
 PCRE2_EXP_DEFN int PCRE2_CALL_CONVENTION
-pcre2_jit_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
+pcre2_jit_match(const pcre2_code *code, const PCRE2_UCHAR * PCRE2_UNSAFE_INDEXABLE subject,
+                PCRE2_SIZE length,
                 PCRE2_SIZE start_offset, uint32_t options, pcre2_match_data *match_data,
                 pcre2_match_context *mcontext)
 {
@@ -105,14 +136,23 @@ pcre2_jit_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
 
 #else /* SUPPORT_JIT */
 
-  pcre2_real_code *re = (pcre2_real_code *)code;
+  const pcre2_real_code *re = JIT_FORGE_SINGLE(const pcre2_real_code *, code);
+  PCRE2_UCHAR null_str[1] = { 0xcd };
+  const PCRE2_UCHAR * JIT_OBJECT JIT_NULLABLE original_subject =
+      JIT_FORGE_SINGLE(const PCRE2_UCHAR *, subject);
+
+  /* Preserve the caller's pointer for match results, but use a real empty
+  string for the bounded view when NULL with zero length is permitted. */
+  if (subject == NULL && length == 0)
+    subject = null_str;
+  if (length == PCRE2_ZERO_TERMINATED)
+    length = jit_strlen(subject);
 
   /* Preconditions on argument values. Callers of the fast path must ensure that they are met. */
 
   PCRE2_ASSERT(code != NULL);
   PCRE2_ASSERT(match_data != NULL);
   PCRE2_ASSERT(subject != NULL || length == 0);
-  PCRE2_ASSERT(length != PCRE2_ZERO_TERMINATED);
   PCRE2_ASSERT(start_offset <= length);
   PCRE2_ASSERT((options & ~PUBLIC_JIT_MATCH_OPTIONS) == 0);
 
@@ -125,14 +165,13 @@ pcre2_jit_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
   PCRE2_ASSERT(mcontext == NULL || mcontext->offset_limit == PCRE2_UNSET ||
                (re->overall_options & PCRE2_USE_OFFSET_LIMIT) != 0);
 
-  executable_functions *functions = (executable_functions *)re->executable_jit;
+  executable_functions *functions = JIT_FORGE_SINGLE(executable_functions *, re->executable_jit);
+  PCRE2_SPTR subject_view = JIT_FORGE_VIEW(PCRE2_SPTR, subject,
+                                            length * sizeof(*subject));
   pcre2_jit_stack *jit_stack;
   uint32_t oveccount = match_data->oveccount;
   uint32_t max_oveccount;
-  union {
-    void *executable_func;
-    jit_function call_executable_func;
-  } convert_executable_func;
+  jit_function call_executable_func;
   jit_arguments arguments;
   int rc;
   int index = 0;
@@ -151,18 +190,20 @@ pcre2_jit_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
 
   if ((match_data->flags & PCRE2_MD_COPIED_SUBJECT) != 0)
   {
-    match_data->memctl.free((void *)match_data->subject, match_data->memctl.memory_data);
+    match_data->memctl.free(JIT_FORGE_SINGLE(void *, match_data->subject), match_data->memctl.memory_data);
     match_data->flags &= ~PCRE2_MD_COPIED_SUBJECT;
     match_data->subject = NULL;
     match_data->subject_length = 0;
   }
 
   /* Sanity checks should be handled by pcre2_match. */
-  arguments.str = subject + start_offset;
-  arguments.begin = subject;
-  arguments.end = subject + length;
+  arguments.str = JIT_FORGE_SINGLE(JIT_SPTR_RAW, subject_view + start_offset);
+  arguments.begin = JIT_FORGE_SINGLE(JIT_SPTR_RAW, subject_view);
+  arguments.end = JIT_FORGE_SINGLE(JIT_SPTR_RAW, subject_view + length);
   arguments.match_data = match_data;
-  arguments.startchar_ptr = subject;
+  arguments.startchar_ptr = JIT_FORGE_SINGLE(JIT_SPTR_RAW, subject_view);
+  arguments.original_subject = original_subject;
+  arguments.subject_length = length;
   arguments.mark_ptr = NULL;
   arguments.options = options;
 
@@ -176,7 +217,7 @@ pcre2_jit_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
     if (mcontext->jit_callback != NULL)
       jit_stack = mcontext->jit_callback(mcontext->jit_callback_data);
     else
-      jit_stack = (pcre2_jit_stack *)mcontext->jit_callback_data;
+      jit_stack = JIT_FORGE_SINGLE_NULL(pcre2_jit_stack *, mcontext->jit_callback_data);
   }
   else
   {
@@ -194,15 +235,15 @@ pcre2_jit_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
   arguments.oveccount = oveccount << 1;
 
 
-  convert_executable_func.executable_func = functions->executable_funcs[index];
+  call_executable_func = jit_function_from_void(functions->executable_funcs[index]);
   if (jit_stack != NULL)
   {
-    arguments.stack = (struct sljit_stack *)(jit_stack->stack);
-    rc = convert_executable_func.call_executable_func(&arguments);
+    arguments.stack = JIT_FORGE_SINGLE(struct sljit_stack *, jit_stack->stack);
+    rc = call_executable_func(&arguments);
   }
   else
   {
-    rc = jit_machine_stack_exec(&arguments, convert_executable_func.call_executable_func);
+    rc = jit_machine_stack_exec(&arguments, call_executable_func);
   }
 
   if (rc > (int)oveccount)
@@ -210,7 +251,7 @@ pcre2_jit_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
   match_data->code = re;
   if (rc >= 0 || rc == PCRE2_ERROR_NOMATCH || rc == PCRE2_ERROR_PARTIAL)
   {
-    match_data->subject = subject;
+    match_data->subject = original_subject;
     match_data->subject_length = length;
   }
   else
@@ -220,7 +261,7 @@ pcre2_jit_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
   }
   match_data->start_offset = start_offset;
   match_data->rc = rc;
-  match_data->startchar = arguments.startchar_ptr - subject;
+  match_data->startchar = jit_raw_offset(arguments.begin, arguments.startchar_ptr);
   match_data->leftchar = 0;
   match_data->rightchar = 0;
   match_data->mark = arguments.mark_ptr;

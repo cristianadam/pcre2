@@ -1,0 +1,25 @@
+name: Safe C
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  safe-c:
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install Safe C 0.5.30
+        run: |
+          brew install safe-c-project/tap/safe-c || brew upgrade safe-c-project/tap/safe-c || brew list safe-c
+          safecc --version | grep -q 'Safe C 0.5.30'
+          echo "SAFECXX=$(command -v safecc)" >> "$GITHUB_ENV"
+      - name: Front-end and object gates
+        run: |
+          SAFE_C_OBJECTS=1 scripts/safe-c/safe-c-check.sh
+      - name: Safe C runtime and stock regression tests
+        run: |
+          SAFE_C_PLAIN_TESTS=1 scripts/safe-c/safe-c-test.sh

@@ -74,12 +74,520 @@ in others, so I abandoned this code. */
 
 #include "pcre2_internal.h"
 
+/* DFA code and subject cursors are bounded views into their respective
+allocations.  The helpers below are the only raw-cursor boundaries; public
+structures and the public ABI remain unchanged. */
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+#  define DFA_NULLABLE _Nullable
+#  define DFA_NONNULL _Nonnull
+#  define DFA_UNSAFE __unsafe
+extern const uint8_t PRIV(OP_lengths)[173];
+extern const ucd_record PRIV(ucd_records)[1563];
+extern const uint16_t PRIV(ucd_stage1)[8704];
+extern const uint16_t PRIV(ucd_stage2)[40192];
+extern const uint32_t PRIV(ucp_gentype)[30];
+extern const uint32_t PRIV(ucd_caseless_sets)[118];
+extern const uint32_t PRIV(ucd_script_sets)[476];
+extern const uint32_t PRIV(ucd_boolprop_sets)[382];
+typedef PCRE2_SPTR DFA_NONNULL DFA_SPTR_VIEW __bidi_indexable;
+typedef PCRE2_SPTR DFA_NULLABLE DFA_SPTR_NULL_VIEW __bidi_indexable;
+typedef PCRE2_SPTR DFA_SPTR_SINGLE __single;
+typedef PCRE2_SPTR DFA_NULLABLE DFA_SPTR_NULL_SINGLE __single;
+typedef PCRE2_UCHAR *DFA_NONNULL DFA_U8_VIEW __bidi_indexable;
+typedef PCRE2_UCHAR *DFA_NULLABLE DFA_U8_NULL_VIEW __bidi_indexable;
+typedef const uint8_t *DFA_NONNULL DFA_BYTE_VIEW __bidi_indexable;
+typedef const uint8_t *DFA_NULLABLE DFA_BYTE_NULL_VIEW __bidi_indexable;
+typedef PCRE2_SIZE *DFA_NONNULL DFA_SIZE_VIEW __bidi_indexable;
+typedef PCRE2_SIZE *DFA_SIZE_SINGLE __single;
+typedef int *DFA_INT_VIEW __bidi_indexable;
+typedef int *DFA_INT_RAW __unsafe_indexable;
+typedef struct stateblock *DFA_NONNULL DFA_STATE_VIEW __bidi_indexable;
+typedef PCRE2_SPTR DFA_SPTR_RAW __unsafe_indexable;
+typedef PCRE2_UCHAR *DFA_U8_RAW __unsafe_indexable;
+typedef const uint8_t *DFA_BYTE_RAW __unsafe_indexable;
+typedef void *DFA_VOID_SINGLE __single;
+#else
+#  define DFA_NULLABLE
+#  define DFA_NONNULL
+#  define DFA_UNSAFE
+typedef PCRE2_SPTR DFA_SPTR_VIEW;
+typedef PCRE2_SPTR DFA_SPTR_NULL_VIEW;
+typedef PCRE2_SPTR DFA_SPTR_SINGLE;
+typedef PCRE2_SPTR DFA_SPTR_NULL_SINGLE;
+typedef PCRE2_UCHAR *DFA_U8_VIEW;
+typedef PCRE2_UCHAR *DFA_U8_NULL_VIEW;
+typedef const uint8_t *DFA_BYTE_VIEW;
+typedef const uint8_t *DFA_BYTE_NULL_VIEW;
+typedef PCRE2_SIZE *DFA_SIZE_VIEW;
+typedef PCRE2_SIZE *DFA_SIZE_SINGLE;
+typedef int *DFA_INT_VIEW;
+typedef int *DFA_INT_RAW;
+typedef struct stateblock *DFA_STATE_VIEW;
+typedef PCRE2_SPTR DFA_SPTR_RAW;
+typedef PCRE2_UCHAR *DFA_U8_RAW;
+typedef const uint8_t *DFA_BYTE_RAW;
+typedef void *DFA_VOID_SINGLE;
+#endif
+
+DFA_UNSAFE static DFA_SPTR_VIEW
+dfa_sptr_view(PCRE2_SPTR p, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, p, length * sizeof(*p));
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+/* Public length-bearing entry points may receive PCRE2_ZERO_TERMINATED.
+Keep the terminator scan and the preservation of the caller's pointer in
+small boundary adapters; all internal cursors are forged afterwards. */
+static DFA_SPTR_VIEW
+dfa_public_sptr_view(PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE p, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  DFA_UNSAFE {
+    return __unsafe_forge_bidi_indexable(PCRE2_SPTR, p, length * sizeof(*p));
+  }
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+static PCRE2_SIZE
+dfa_strlen(PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE str)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  DFA_SPTR_RAW p;
+  DFA_SPTR_RAW start;
+  DFA_UNSAFE {
+    p = str;
+    start = p;
+    while (*p != 0)
+      p++;
+    return (PCRE2_SIZE)(p - start);
+  }
+#else
+  return PRIV(strlen)(str);
+#endif
+}
+
+static DFA_SPTR_SINGLE
+dfa_original_subject(PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  DFA_UNSAFE {
+    return __unsafe_forge_single(PCRE2_SPTR, p);
+  }
+#else
+  return p;
+#endif
+}
+
+DFA_UNSAFE static DFA_SPTR_NULL_VIEW
+dfa_sptr_null_view(PCRE2_SPTR DFA_NULLABLE p, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, p, length * sizeof(*p));
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+DFA_UNSAFE static DFA_SPTR_SINGLE
+dfa_sptr_single(DFA_SPTR_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_SPTR, p);
+#else
+  return p;
+#endif
+}
+
+DFA_UNSAFE static DFA_SPTR_SINGLE
+dfa_sptr_null_single(DFA_SPTR_NULL_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_SPTR, p);
+#else
+  return p;
+#endif
+}
+
+DFA_UNSAFE static DFA_SPTR_NULL_VIEW
+dfa_memchr_view(DFA_SPTR_VIEW p, int c, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  DFA_VOID_SINGLE found = memchr(p, c, length * sizeof(PCRE2_UCHAR));
+  if (found == NULL)
+    return NULL;
+  DFA_SPTR_RAW q = (DFA_SPTR_RAW)found;
+  DFA_SPTR_RAW b = (DFA_SPTR_RAW)p;
+  /* Keep the original view's lower bound.  Forging at q would make a
+  subsequent backward cursor step appear to go below the allocation. */
+  return p + (q - b);
+#else
+  return memchr(p, c, length * sizeof(PCRE2_UCHAR));
+#endif
+}
+
+DFA_UNSAFE static DFA_U8_VIEW
+dfa_u8_view(PCRE2_UCHAR *p, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_UCHAR *, p, length * sizeof(*p));
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+DFA_UNSAFE static DFA_BYTE_VIEW
+dfa_byte_view(const uint8_t *p, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(const uint8_t *, p, length);
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+DFA_UNSAFE static DFA_BYTE_VIEW
+dfa_code_bytes_view(const pcre2_code *code, PCRE2_SIZE offset, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  DFA_BYTE_RAW p = (DFA_BYTE_RAW)code;
+  p += offset;
+  return __unsafe_forge_bidi_indexable(const uint8_t *, p, length);
+#else
+  (void)length;
+  return (const uint8_t *)code + offset;
+#endif
+}
+
+DFA_UNSAFE static DFA_SPTR_VIEW
+dfa_code_view(const pcre2_code *code)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  DFA_BYTE_RAW p = (DFA_BYTE_RAW)code;
+  p += ((const pcre2_real_code *)code)->code_start;
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, p,
+                                       ((const pcre2_real_code *)code)->blocksize -
+                                           ((const pcre2_real_code *)code)->code_start);
+#else
+  const pcre2_real_code *re = (const pcre2_real_code *)code;
+  return (PCRE2_SPTR)((const uint8_t *)re + re->code_start);
+#endif
+}
+
+DFA_UNSAFE static DFA_SIZE_VIEW
+dfa_size_view(PCRE2_SIZE *p, PCRE2_SIZE count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SIZE *, p, count * sizeof(*p));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+DFA_UNSAFE static DFA_SIZE_SINGLE
+dfa_size_single(DFA_SIZE_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_SIZE *, p);
+#else
+  return p;
+#endif
+}
+
+DFA_UNSAFE static DFA_SIZE_VIEW
+dfa_size_view_at_int(int *p, PCRE2_SIZE int_offset, PCRE2_SIZE count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  DFA_INT_RAW q = (DFA_INT_RAW)p + int_offset;
+  return __unsafe_forge_bidi_indexable(PCRE2_SIZE *, q, count * sizeof(PCRE2_SIZE));
+#else
+  (void)count;
+  return (PCRE2_SIZE *)(p + int_offset);
+#endif
+}
+
+DFA_UNSAFE static DFA_INT_VIEW
+dfa_int_view(int *p, PCRE2_SIZE count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(int *, p, count * sizeof(*p));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+DFA_UNSAFE static DFA_INT_VIEW
+dfa_int_view_at(int *p, PCRE2_SIZE int_offset, PCRE2_SIZE count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  DFA_INT_RAW q = (DFA_INT_RAW)p + int_offset;
+  return __unsafe_forge_bidi_indexable(int *, q, count * sizeof(*p));
+#else
+  (void)count;
+  return p + int_offset;
+#endif
+}
+
+DFA_UNSAFE static PCRE2_SIZE
+dfa_raw_ptr_offset(PCRE2_SPTR base, PCRE2_SPTR p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  DFA_SPTR_RAW b = (DFA_SPTR_RAW)base;
+  DFA_SPTR_RAW q = (DFA_SPTR_RAW)p;
+  return (PCRE2_SIZE)(q - b);
+#else
+  return (PCRE2_SIZE)(p - base);
+#endif
+}
+
+static PCRE2_SIZE
+dfa_ptr_offset(DFA_SPTR_VIEW base, DFA_SPTR_VIEW p)
+{
+  return (PCRE2_SIZE)(p - base);
+}
+
+DFA_UNSAFE static DFA_SPTR_VIEW
+dfa_ptr_view(PCRE2_SPTR base, PCRE2_SPTR p, PCRE2_SIZE base_length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  PCRE2_SIZE offset = dfa_raw_ptr_offset(base, p);
+  DFA_SPTR_RAW b = (DFA_SPTR_RAW)base;
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, b, base_length * sizeof(*p)) + offset;
+#else
+  (void)base_length;
+  return p;
+#endif
+}
+
+DFA_UNSAFE static DFA_SPTR_VIEW
+dfa_ptr_view_view(DFA_SPTR_VIEW base, DFA_SPTR_VIEW p, PCRE2_SIZE base_length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  (void)base_length;
+  return base + (p - base);
+#else
+  (void)base;
+  (void)base_length;
+  return p;
+#endif
+}
+
+DFA_UNSAFE static PCRE2_SIZE
+dfa_mb_subject_length(const dfa_match_block *mb)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return dfa_raw_ptr_offset(mb->start_subject, mb->end_subject);
+#else
+  return (PCRE2_SIZE)(mb->end_subject - mb->start_subject);
+#endif
+}
+
+DFA_UNSAFE static DFA_SPTR_VIEW
+dfa_mb_ptr_view(const dfa_match_block *mb, PCRE2_SPTR p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  PCRE2_SIZE length = dfa_mb_subject_length(mb);
+  return dfa_ptr_view(mb->start_subject, p, length);
+#else
+  (void)mb;
+  return p;
+#endif
+}
+
+DFA_UNSAFE static void
+dfa_mb_set_ptr(PCRE2_SPTR *field, DFA_SPTR_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  *field = dfa_sptr_single(p);
+#else
+  *field = p;
+#endif
+}
+
+DFA_UNSAFE static void
+dfa_clear_callout_string(pcre2_callout_block *cb)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  cb->callout_string = NULL;
+#else
+  cb->callout_string = NULL;
+#endif
+}
+
+DFA_UNSAFE static void
+dfa_mb_set_cb(dfa_match_block *mb, pcre2_callout_block *cb)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  mb->cb = cb;
+#else
+  mb->cb = cb;
+#endif
+}
+
+DFA_UNSAFE static void
+dfa_mb_clear_callout(dfa_match_block *mb)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  mb->callout = NULL;
+#else
+  mb->callout = NULL;
+#endif
+}
+
+DFA_UNSAFE static DFA_SPTR_VIEW
+dfa_extuni_view(uint32_t c, DFA_SPTR_VIEW p, DFA_SPTR_VIEW check, DFA_SPTR_VIEW end, BOOL utf,
+                int *ncount, dfa_match_block *mb)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  DFA_SPTR_SINGLE q = PRIV(extuni)(c, dfa_sptr_single(p), dfa_sptr_single(check),
+                                   dfa_sptr_single(end), utf, ncount);
+  return dfa_mb_ptr_view(mb, q);
+#else
+  (void)mb;
+  return PRIV(extuni)(c, p, check, end, utf, ncount);
+#endif
+}
+
+DFA_UNSAFE static void
+dfa_mb_set_recursive(dfa_match_block *mb, dfa_recursion_info * DFA_NULLABLE ri)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  mb->recursive = ri;
+#else
+  mb->recursive = ri;
+#endif
+}
+
+DFA_UNSAFE static void
+dfa_clear_mark(pcre2_callout_block *cb)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  cb->mark = NULL;
+#else
+  cb->mark = NULL;
+#endif
+}
+
+DFA_UNSAFE static void
+dfa_match_data_clear_subject(pcre2_match_data *match_data)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  match_data->subject = NULL;
+  match_data->mark = NULL;
+#else
+  match_data->subject = NULL;
+  match_data->mark = NULL;
+#endif
+}
+
+DFA_UNSAFE static void
+dfa_match_data_set_subject(pcre2_match_data *match_data, DFA_SPTR_NULL_SINGLE subject)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  match_data->subject = subject;
+#else
+  match_data->subject = subject;
+#endif
+}
+
+DFA_UNSAFE static void
+dfa_match_data_set_subject_allocation(pcre2_match_data *match_data, DFA_VOID_SINGLE allocation)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  match_data->subject = __unsafe_forge_single(PCRE2_SPTR, allocation);
+#else
+  match_data->subject = allocation;
+#endif
+}
+
+DFA_UNSAFE static void
+dfa_match_data_free_copied_subject(pcre2_match_data *match_data)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  match_data->memctl.free((void *)match_data->subject, match_data->memctl.memory_data);
+#else
+  match_data->memctl.free((void *)match_data->subject, match_data->memctl.memory_data);
+#endif
+}
+
+DFA_UNSAFE static DFA_U8_VIEW
+dfa_match_data_subject_buffer(pcre2_match_data *match_data, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  DFA_U8_RAW p = (DFA_U8_RAW)match_data->subject;
+  return __unsafe_forge_bidi_indexable(PCRE2_UCHAR *, p, length);
+#else
+  (void)length;
+  return (PCRE2_UCHAR *)match_data->subject;
+#endif
+}
+
+DFA_UNSAFE static BOOL
+dfa_is_newline_view(DFA_SPTR_VIEW p, DFA_SPTR_VIEW end, dfa_match_block *mb, BOOL utf)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  DFA_SPTR_VIEW base = dfa_mb_ptr_view(mb, mb->start_subject);
+  DFA_SPTR_VIEW end_view = dfa_mb_ptr_view(mb, mb->end_subject);
+  p = dfa_ptr_view_view(base, p, mb->end_subject - mb->start_subject);
+  if (mb->nltype != NLTYPE_FIXED)
+    return p < end_view &&
+           PRIV(is_newline)(dfa_sptr_single(p), mb->nltype, mb->end_subject, &mb->nllen,
+                            utf);
+  return end_view - p >= mb->nllen && *p == mb->nl[0] &&
+         (mb->nllen == 1 || p[1] == mb->nl[1]);
+#else
+  return (mb->nltype != NLTYPE_FIXED)
+             ? (p < end && PRIV(is_newline)(p, mb->nltype, end, &mb->nllen, utf))
+             : (p <= end - mb->nllen && *p == mb->nl[0] &&
+                (mb->nllen == 1 || p[1] == mb->nl[1]));
+#endif
+}
+
+DFA_UNSAFE static BOOL
+dfa_was_newline_view(DFA_SPTR_VIEW p, DFA_SPTR_VIEW check, DFA_SPTR_VIEW start,
+                     dfa_match_block *mb, BOOL utf)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  DFA_SPTR_VIEW base = dfa_mb_ptr_view(mb, mb->start_subject);
+  DFA_SPTR_VIEW check_view = dfa_mb_ptr_view(mb, mb->check_subject);
+  p = dfa_ptr_view_view(base, p, mb->end_subject - mb->start_subject);
+  if (mb->nltype != NLTYPE_FIXED)
+    return p > check_view &&
+           PRIV(was_newline)(dfa_sptr_single(p), mb->nltype, mb->check_subject, &mb->nllen,
+                             utf);
+  if (p - base < mb->nllen)
+    return FALSE;
+  p -= mb->nllen;
+  return *p == mb->nl[0] && (mb->nllen == 1 || p[1] == mb->nl[1]);
+#else
+  return (mb->nltype != NLTYPE_FIXED)
+             ? (p > check && PRIV(was_newline)(p, mb->nltype, check, &mb->nllen, utf))
+             : (p >= start + mb->nllen && *(p - mb->nllen) == mb->nl[0] &&
+                (mb->nllen == 1 || *(p - mb->nllen + 1) == mb->nl[1]));
+#endif
+}
+
 
 
 #define NLBLOCK mb            /* Block containing newline information */
 #define PSSTART start_subject /* Field containing processed string start */
 #define PSEND   end_subject   /* Field containing processed string end */
 #define PSCHECK check_subject /* Field containing UTF-checked string start */
+
+#define DFA_IS_NEWLINE(p) dfa_is_newline_view((p), dfa_newline_end, mb, utf)
+#define DFA_WAS_NEWLINE(p) dfa_was_newline_view((p), check_subject, start_subject, mb, utf)
 
 #define PUBLIC_DFA_MATCH_OPTIONS                                                           \
   (PCRE2_ANCHORED | PCRE2_ENDANCHORED | PCRE2_NOTBOL | PCRE2_NOTEOL | PCRE2_NOTEMPTY |     \
@@ -327,6 +835,29 @@ typedef struct stateblock {
 
 #define INTS_PER_STATEBLOCK (int)(sizeof(stateblock) / sizeof(int))
 
+DFA_UNSAFE static DFA_STATE_VIEW
+dfa_state_view(int *p, uint32_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(struct stateblock *, p, count * sizeof(stateblock));
+#else
+  (void)count;
+  return (struct stateblock *)p;
+#endif
+}
+
+DFA_UNSAFE static DFA_STATE_VIEW
+dfa_state_view_at(DFA_INT_VIEW p, PCRE2_SIZE int_offset, uint32_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  DFA_INT_RAW q = (DFA_INT_RAW)p + int_offset;
+  return __unsafe_forge_bidi_indexable(struct stateblock *, q, count * sizeof(stateblock));
+#else
+  (void)count;
+  return (struct stateblock *)(p + int_offset);
+#endif
+}
+
 
 /* Before version 10.32 the recursive calls of internal_dfa_match() were passed
 local working space and output vectors that were created on the stack. This has
@@ -357,6 +888,74 @@ typedef struct RWS_anchor {
   uint32_t free; // Number of ints
 } RWS_anchor;
 
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+typedef RWS_anchor *DFA_RWS_SINGLE __single;
+typedef RWS_anchor *DFA_NULLABLE DFA_RWS_NULL_SINGLE __single;
+#else
+typedef RWS_anchor *DFA_RWS_SINGLE;
+typedef RWS_anchor *DFA_RWS_NULL_SINGLE;
+#endif
+
+DFA_UNSAFE static DFA_RWS_SINGLE
+dfa_rws_from_void(DFA_VOID_SINGLE p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(RWS_anchor *, p);
+#else
+  return p;
+#endif
+}
+
+DFA_UNSAFE static DFA_RWS_SINGLE
+dfa_rws_from_int(int *p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(RWS_anchor *, p);
+#else
+  return (RWS_anchor *)p;
+#endif
+}
+
+DFA_UNSAFE static int *
+dfa_rws_to_int(DFA_RWS_SINGLE p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(int *, p);
+#else
+  return (int *)p;
+#endif
+}
+
+DFA_UNSAFE static DFA_VOID_SINGLE
+dfa_rws_void(DFA_RWS_NULL_SINGLE p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(void *, p);
+#else
+  return p;
+#endif
+}
+
+DFA_UNSAFE static DFA_RWS_NULL_SINGLE
+dfa_rws_next(DFA_RWS_NULL_SINGLE p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return p->next;
+#else
+  return p->next;
+#endif
+}
+
+DFA_UNSAFE static void
+dfa_rws_set_next(DFA_RWS_SINGLE p, DFA_RWS_NULL_SINGLE next)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  p->next = next;
+#else
+  p->next = next;
+#endif
+}
+
 #define RWS_ANCHOR_SIZE (sizeof(RWS_anchor) / sizeof(int))
 
 
@@ -380,10 +979,11 @@ Returns:            the return from the callout, after CALLOUT_RESULT()
 */
 
 static int
-do_callout_dfa(PCRE2_SPTR code, PCRE2_SIZE *offsets, PCRE2_SPTR current_subject, PCRE2_SPTR ptr,
-               dfa_match_block *mb, PCRE2_SIZE extracode, PCRE2_SIZE *lengthptr)
+do_callout_dfa(DFA_SPTR_VIEW code, DFA_SIZE_VIEW offsets, DFA_SPTR_VIEW current_subject,
+               DFA_SPTR_VIEW ptr, dfa_match_block *mb, PCRE2_SIZE extracode, PCRE2_SIZE *lengthptr)
 {
   pcre2_callout_block *cb = mb->cb;
+  DFA_SPTR_VIEW start_subject = dfa_mb_ptr_view(mb, mb->start_subject);
   PCRE2_SIZE save0, save1;
 
   *lengthptr = (code[extracode] == OP_CALLOUT)
@@ -396,9 +996,9 @@ do_callout_dfa(PCRE2_SPTR code, PCRE2_SIZE *offsets, PCRE2_SPTR current_subject,
   /* Fixed fields in the callout block are set once and for all at the start of
   matching. */
 
-  cb->offset_vector = offsets;
-  cb->start_match = (PCRE2_SIZE)(current_subject - mb->start_subject);
-  cb->current_position = (PCRE2_SIZE)(ptr - mb->start_subject);
+  cb->offset_vector = dfa_size_single(offsets);
+  cb->start_match = dfa_ptr_offset(start_subject, current_subject);
+  cb->current_position = dfa_ptr_offset(start_subject, ptr);
   cb->pattern_position = GET(code, 1 + extracode);
   cb->next_item_length = GET(code, 1 + LINK_SIZE + extracode);
 
@@ -406,14 +1006,14 @@ do_callout_dfa(PCRE2_SPTR code, PCRE2_SIZE *offsets, PCRE2_SPTR current_subject,
   {
     cb->callout_number = code[1 + 2 * LINK_SIZE + extracode];
     cb->callout_string_offset = 0;
-    cb->callout_string = NULL;
+    dfa_clear_callout_string(cb);
     cb->callout_string_length = 0;
   }
   else
   {
     cb->callout_number = 0;
     cb->callout_string_offset = GET(code, 1 + 3 * LINK_SIZE + extracode);
-    cb->callout_string = code + (1 + 4 * LINK_SIZE + extracode) + 1;
+    cb->callout_string = dfa_sptr_single(code + (1 + 4 * LINK_SIZE + extracode) + 1);
     cb->callout_string_length = *lengthptr - (1 + 4 * LINK_SIZE) - 2;
   }
 
@@ -452,21 +1052,22 @@ Returns:     0 rwsptr has been updated
 static int
 more_workspace(RWS_anchor **rwsptr, unsigned int ovecsize, dfa_match_block *mb)
 {
-  RWS_anchor *rws = *rwsptr;
-  RWS_anchor *new;
+  DFA_RWS_SINGLE rws = *rwsptr;
+  DFA_RWS_SINGLE new;
+  DFA_RWS_NULL_SINGLE next = dfa_rws_next(rws);
   uint32_t requested;
 
   PCRE2_ASSERT(ovecsize <= UINT32_MAX - RWS_RSIZE - RWS_ANCHOR_SIZE);
   requested = RWS_RSIZE + ovecsize + RWS_ANCHOR_SIZE;
 
-  if (rws->next != NULL)
+  if (next != NULL)
   {
     /* Although the initial block is large, and subsequent ones try to double, the
     heap limit may cause the last one to be smaller; in this case, we have already
     hit the heap limit and allocating a larger block will not be possible. */
-    if (rws->next->size < requested)
+    if (next->size < requested)
       return PCRE2_ERROR_HEAPLIMIT;
-    new = rws->next;
+    new = next;
   }
 
   /* Sizes in the RWS_anchor blocks are in units of sizeof(int), but
@@ -500,13 +1101,15 @@ more_workspace(RWS_anchor **rwsptr, unsigned int ovecsize, dfa_match_block *mb)
 
     if (newsize < requested)
       return PCRE2_ERROR_HEAPLIMIT;
-    new = mb->memctl.malloc(newsize * sizeof(int), mb->memctl.memory_data);
-    if (new == NULL)
+    DFA_VOID_SINGLE allocation =
+        mb->memctl.malloc(newsize * sizeof(int), mb->memctl.memory_data);
+    new = dfa_rws_from_void(allocation);
+    if (allocation == NULL)
       return PCRE2_ERROR_NOMEMORY;
     mb->heap_used += newsizeK;
-    new->next = NULL;
+    dfa_rws_set_next(new, NULL);
     new->size = newsize;
-    rws->next = new;
+    dfa_rws_set_next(rws, new);
   }
 
   new->free = new->size - RWS_ANCHOR_SIZE;
@@ -591,24 +1194,32 @@ for the current character, one for the following character). */
 /* And now, here is the code */
 
 static int
-internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR current_subject,
-                   PCRE2_SIZE start_offset, PCRE2_SIZE *offsets, uint32_t offsetcount,
-                   int *workspace, int wscount, uint32_t rlevel, int *RWS)
+internal_dfa_match(dfa_match_block *mb, DFA_SPTR_VIEW this_start_code, DFA_SPTR_VIEW current_subject,
+                   PCRE2_SIZE start_offset, DFA_SIZE_VIEW offsets, uint32_t offsetcount,
+                   DFA_INT_VIEW workspace, int wscount, uint32_t rlevel, int *RWS,
+                   PCRE2_SIZE code_length)
 {
-  stateblock *active_states, *new_states, *temp_states;
-  stateblock *next_active_state, *next_new_state;
-  const uint8_t *ctypes, *lcc, *fcc;
-  PCRE2_SPTR ptr;
-  PCRE2_SPTR end_code;
+  DFA_STATE_VIEW active_states, new_states, temp_states;
+  DFA_STATE_VIEW next_active_state, next_new_state;
+  DFA_BYTE_VIEW ctypes, lcc, fcc;
+  DFA_SPTR_VIEW ptr;
+  DFA_SPTR_VIEW end_code;
   dfa_recursion_info new_recursive;
   int active_count, new_count, match_count;
+  DFA_INT_VIEW workspace_view = workspace;
 
   /* Some fields in the mb block are frequently referenced, so we load them into
   independent variables in the hope that this will perform better. */
 
-  PCRE2_SPTR start_subject = mb->start_subject;
-  PCRE2_SPTR end_subject = mb->end_subject;
-  PCRE2_SPTR start_code = mb->start_code;
+  DFA_SPTR_VIEW start_subject = dfa_mb_ptr_view(mb, mb->start_subject);
+  DFA_SPTR_VIEW check_subject = dfa_mb_ptr_view(mb, mb->check_subject);
+  DFA_SPTR_VIEW start_used_ptr = dfa_mb_ptr_view(mb, mb->start_used_ptr);
+  DFA_SPTR_VIEW last_used_ptr = dfa_mb_ptr_view(mb, mb->last_used_ptr);
+  PCRE2_SIZE subject_length = dfa_mb_subject_length(mb);
+  DFA_SPTR_VIEW end_subject = start_subject + subject_length;
+  DFA_SPTR_VIEW dfa_newline_end = end_subject;
+  DFA_SPTR_VIEW start_code = dfa_sptr_view(mb->start_code, code_length);
+  DFA_BYTE_VIEW tables = dfa_byte_view(mb->tables, TABLES_LENGTH);
 
 #ifdef SUPPORT_UNICODE
   BOOL utf = (mb->poptions & PCRE2_UTF) != 0;
@@ -635,13 +1246,13 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
   wscount -= 2;
   wscount = (wscount - (wscount % (INTS_PER_STATEBLOCK * 2))) / (2 * INTS_PER_STATEBLOCK);
 
-  ctypes = mb->tables + ctypes_offset;
-  lcc = mb->tables + lcc_offset;
-  fcc = mb->tables + fcc_offset;
+  ctypes = tables + ctypes_offset;
+  lcc = tables + lcc_offset;
+  fcc = tables + fcc_offset;
 
   match_count = DFA_NOMATCH; // A negative number
 
-  active_states = (stateblock *)(workspace + 2);
+  active_states = dfa_state_view_at(workspace, 2, (uint32_t)(2 * (size_t)wscount));
   next_new_state = new_states = active_states + wscount;
   new_count = 0;
 
@@ -679,10 +1290,10 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
     {
       for (gone_back = 0; gone_back < max_back; gone_back++)
       {
-        if (current_subject <= mb->check_subject)
+        if (current_subject <= check_subject)
           break;
         current_subject--;
-        ACROSSCHAR(current_subject > mb->check_subject, current_subject, current_subject--);
+        ACROSSCHAR(current_subject > check_subject, current_subject, current_subject--);
       }
     }
     else
@@ -698,8 +1309,11 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
 
     /* Save the earliest consulted character */
 
-    if (current_subject < mb->start_used_ptr)
-      mb->start_used_ptr = current_subject;
+    if (current_subject < start_used_ptr)
+    {
+      dfa_mb_set_ptr(&mb->start_used_ptr, current_subject);
+      start_used_ptr = current_subject;
+    }
 
     /* Now we can process the individual branches. There will be an OP_REVERSE at
     the start of each branch, except when the length of the branch is zero. */
@@ -738,8 +1352,8 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
         end_code += GET(end_code, 1);
       } while (*end_code == OP_ALT);
 
-      new_count = workspace[1];
-      if (!workspace[0])
+      new_count = workspace_view[1];
+      if (!workspace_view[0])
         memcpy(new_states, active_states, (size_t)new_count * sizeof(stateblock));
     }
 
@@ -761,7 +1375,7 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
     }
   }
 
-  workspace[0] = 0; // Bit indicating which vector is current
+  workspace_view[0] = 0; // Bit indicating which vector is current
 
   /* Loop for scanning the subject */
 
@@ -775,8 +1389,11 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
     BOOL could_continue = reset_could_continue;
     reset_could_continue = FALSE;
 
-    if (ptr > mb->last_used_ptr)
-      mb->last_used_ptr = ptr;
+    if (ptr > last_used_ptr)
+    {
+      dfa_mb_set_ptr(&mb->last_used_ptr, ptr);
+      last_used_ptr = ptr;
+    }
 
     /* Make the new state list into the active state list and empty the
     new state list. */
@@ -787,8 +1404,8 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
     active_count = new_count;
     new_count = 0;
 
-    workspace[0] ^= 1; // Remember for the restarting feature
-    workspace[1] = active_count;
+    workspace_view[0] ^= 1; // Remember for the restarting feature
+    workspace_view[1] = active_count;
 
     /* Set the pointers for adding new states */
 
@@ -821,9 +1438,9 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
 
     for (i = 0; i < active_count; i++)
     {
-      stateblock *current_state = active_states + i;
+      DFA_STATE_VIEW current_state = active_states + i;
       BOOL caseless = FALSE;
-      PCRE2_SPTR code;
+      DFA_SPTR_VIEW code;
       uint32_t codevalue;
       int state_offset = current_state->offset;
       int rrc;
@@ -1072,7 +1689,7 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
       case OP_CIRCM:
         if ((ptr == start_subject && (mb->moptions & PCRE2_NOTBOL) == 0) ||
             ((ptr != end_subject || (mb->poptions & PCRE2_ALT_CIRCUMFLEX) != 0) &&
-             WAS_NEWLINE(ptr)))
+             DFA_WAS_NEWLINE(ptr)))
         {
           ADD_ACTIVE(state_offset + 1, 0);
         }
@@ -1122,9 +1739,9 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
 
         /*-----------------------------------------------------------------*/
       case OP_ANY:
-        if (clen > 0 && !IS_NEWLINE(ptr))
+        if (clen > 0 && !DFA_IS_NEWLINE(ptr))
         {
-          if (ptr + 1 >= mb->end_subject && (mb->moptions & (PCRE2_PARTIAL_HARD)) != 0 &&
+          if (ptr + 1 >= end_subject && (mb->moptions & (PCRE2_PARTIAL_HARD)) != 0 &&
               NLBLOCK->nltype == NLTYPE_FIXED && NLBLOCK->nllen == 2 && c == NLBLOCK->nl[0])
           {
             could_continue = partial_newline = TRUE;
@@ -1148,7 +1765,7 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
 
         /*-----------------------------------------------------------------*/
       case OP_EODN:
-        if (clen == 0 || (IS_NEWLINE(ptr) && ptr == end_subject - mb->nllen))
+        if (clen == 0 || (DFA_IS_NEWLINE(ptr) && ptr == end_subject - mb->nllen))
         {
           if ((mb->moptions & PCRE2_PARTIAL_HARD) != 0)
             return PCRE2_ERROR_PARTIAL;
@@ -1165,12 +1782,12 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
           {
             could_continue = TRUE;
           }
-          else if (clen == 0 || ((mb->poptions & PCRE2_DOLLAR_ENDONLY) == 0 && IS_NEWLINE(ptr) &&
+          else if (clen == 0 || ((mb->poptions & PCRE2_DOLLAR_ENDONLY) == 0 && DFA_IS_NEWLINE(ptr) &&
                                  (ptr == end_subject - mb->nllen)))
           {
             ADD_ACTIVE(state_offset + 1, 0);
           }
-          else if (ptr + 1 >= mb->end_subject &&
+          else if (ptr + 1 >= end_subject &&
                    (mb->moptions & (PCRE2_PARTIAL_HARD | PCRE2_PARTIAL_SOFT)) != 0 &&
                    NLBLOCK->nltype == NLTYPE_FIXED && NLBLOCK->nllen == 2 && c == NLBLOCK->nl[0])
           {
@@ -1196,11 +1813,11 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
           {
             could_continue = TRUE;
           }
-          else if (clen == 0 || ((mb->poptions & PCRE2_DOLLAR_ENDONLY) == 0 && IS_NEWLINE(ptr)))
+          else if (clen == 0 || ((mb->poptions & PCRE2_DOLLAR_ENDONLY) == 0 && DFA_IS_NEWLINE(ptr)))
           {
             ADD_ACTIVE(state_offset + 1, 0);
           }
-          else if (ptr + 1 >= mb->end_subject &&
+          else if (ptr + 1 >= end_subject &&
                    (mb->moptions & (PCRE2_PARTIAL_HARD | PCRE2_PARTIAL_SOFT)) != 0 &&
                    NLBLOCK->nltype == NLTYPE_FIXED && NLBLOCK->nllen == 2 && c == NLBLOCK->nl[0])
           {
@@ -1215,7 +1832,7 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
             }
           }
         }
-        else if (IS_NEWLINE(ptr))
+        else if (DFA_IS_NEWLINE(ptr))
         {
           ADD_ACTIVE(state_offset + 1, 0);
         }
@@ -1256,11 +1873,14 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
 
           /* Characters before check_subject have not been UTF-checked. */
 
-          if (ptr > mb->check_subject)
+          if (ptr > check_subject)
           {
-            PCRE2_SPTR temp = ptr - 1;
-            if (temp < mb->start_used_ptr)
-              mb->start_used_ptr = temp;
+            DFA_SPTR_VIEW temp = ptr - 1;
+            if (temp < start_used_ptr)
+            {
+              dfa_mb_set_ptr(&mb->start_used_ptr, temp);
+              start_used_ptr = temp;
+            }
 #if defined SUPPORT_UNICODE && PCRE2_CODE_UNIT_WIDTH != 32
             if (utf)
             {
@@ -1285,16 +1905,17 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
 
           if (clen > 0)
           {
-            if (ptr >= mb->last_used_ptr)
+            if (ptr >= last_used_ptr)
             {
-              PCRE2_SPTR temp = ptr + 1;
+              DFA_SPTR_VIEW temp = ptr + 1;
 #if defined SUPPORT_UNICODE && PCRE2_CODE_UNIT_WIDTH != 32
               if (utf)
               {
-                FORWARDCHARTEST(temp, mb->end_subject);
+                FORWARDCHARTEST(temp, end_subject);
               }
 #endif
-              mb->last_used_ptr = temp;
+              dfa_mb_set_ptr(&mb->last_used_ptr, temp);
+              last_used_ptr = temp;
             }
 #ifdef SUPPORT_UNICODE
             if (codevalue == OP_UCP_WORD_BOUNDARY || codevalue == OP_NOT_UCP_WORD_BOUNDARY)
@@ -1466,14 +2087,14 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
 
         if (clen > 0)
         {
-          if (d == OP_ANY && ptr + 1 >= mb->end_subject &&
+          if (d == OP_ANY && ptr + 1 >= end_subject &&
               (mb->moptions & (PCRE2_PARTIAL_HARD)) != 0 && NLBLOCK->nltype == NLTYPE_FIXED &&
               NLBLOCK->nllen == 2 && c == NLBLOCK->nl[0])
           {
             could_continue = partial_newline = TRUE;
           }
           else if ((c >= 256 && d != OP_DIGIT && d != OP_WHITESPACE && d != OP_WORDCHAR) ||
-                   (c < 256 && (d != OP_ANY || !IS_NEWLINE(ptr)) &&
+                   (c < 256 && (d != OP_ANY || !DFA_IS_NEWLINE(ptr)) &&
                     ((ctypes[c] & toptable1[d]) ^ toptable2[d]) != 0))
           {
             if (count > 0 && codevalue == OP_TYPEPOSPLUS)
@@ -1496,14 +2117,14 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
         ADD_ACTIVE(state_offset + 2, 0);
         if (clen > 0)
         {
-          if (d == OP_ANY && ptr + 1 >= mb->end_subject &&
+          if (d == OP_ANY && ptr + 1 >= end_subject &&
               (mb->moptions & (PCRE2_PARTIAL_HARD)) != 0 && NLBLOCK->nltype == NLTYPE_FIXED &&
               NLBLOCK->nllen == 2 && c == NLBLOCK->nl[0])
           {
             could_continue = partial_newline = TRUE;
           }
           else if ((c >= 256 && d != OP_DIGIT && d != OP_WHITESPACE && d != OP_WORDCHAR) ||
-                   (c < 256 && (d != OP_ANY || !IS_NEWLINE(ptr)) &&
+                   (c < 256 && (d != OP_ANY || !DFA_IS_NEWLINE(ptr)) &&
                     ((ctypes[c] & toptable1[d]) ^ toptable2[d]) != 0))
           {
             if (codevalue == OP_TYPEPOSQUERY)
@@ -1525,14 +2146,14 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
         ADD_ACTIVE(state_offset + 2, 0);
         if (clen > 0)
         {
-          if (d == OP_ANY && ptr + 1 >= mb->end_subject &&
+          if (d == OP_ANY && ptr + 1 >= end_subject &&
               (mb->moptions & (PCRE2_PARTIAL_HARD)) != 0 && NLBLOCK->nltype == NLTYPE_FIXED &&
               NLBLOCK->nllen == 2 && c == NLBLOCK->nl[0])
           {
             could_continue = partial_newline = TRUE;
           }
           else if ((c >= 256 && d != OP_DIGIT && d != OP_WHITESPACE && d != OP_WORDCHAR) ||
-                   (c < 256 && (d != OP_ANY || !IS_NEWLINE(ptr)) &&
+                   (c < 256 && (d != OP_ANY || !DFA_IS_NEWLINE(ptr)) &&
                     ((ctypes[c] & toptable1[d]) ^ toptable2[d]) != 0))
           {
             if (codevalue == OP_TYPEPOSSTAR)
@@ -1552,14 +2173,14 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
         count = current_state->count; // Number already matched
         if (clen > 0)
         {
-          if (d == OP_ANY && ptr + 1 >= mb->end_subject &&
+          if (d == OP_ANY && ptr + 1 >= end_subject &&
               (mb->moptions & (PCRE2_PARTIAL_HARD)) != 0 && NLBLOCK->nltype == NLTYPE_FIXED &&
               NLBLOCK->nllen == 2 && c == NLBLOCK->nl[0])
           {
             could_continue = partial_newline = TRUE;
           }
           else if ((c >= 256 && d != OP_DIGIT && d != OP_WHITESPACE && d != OP_WORDCHAR) ||
-                   (c < 256 && (d != OP_ANY || !IS_NEWLINE(ptr)) &&
+                   (c < 256 && (d != OP_ANY || !DFA_IS_NEWLINE(ptr)) &&
                     ((ctypes[c] & toptable1[d]) ^ toptable2[d]) != 0))
           {
             if (++count >= (int)GET2(code, 1))
@@ -1583,14 +2204,14 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
         count = current_state->count; // Number already matched
         if (clen > 0)
         {
-          if (d == OP_ANY && ptr + 1 >= mb->end_subject &&
+          if (d == OP_ANY && ptr + 1 >= end_subject &&
               (mb->moptions & (PCRE2_PARTIAL_HARD)) != 0 && NLBLOCK->nltype == NLTYPE_FIXED &&
               NLBLOCK->nllen == 2 && c == NLBLOCK->nl[0])
           {
             could_continue = partial_newline = TRUE;
           }
           else if ((c >= 256 && d != OP_DIGIT && d != OP_WHITESPACE && d != OP_WORDCHAR) ||
-                   (c < 256 && (d != OP_ANY || !IS_NEWLINE(ptr)) &&
+                   (c < 256 && (d != OP_ANY || !DFA_IS_NEWLINE(ptr)) &&
                     ((ctypes[c] & toptable1[d]) ^ toptable2[d]) != 0))
           {
             if (codevalue == OP_TYPEPOSUPTO)
@@ -1771,7 +2392,7 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
             next_active_state--;
           }
 
-          (void)PRIV(extuni)(c, ptr + clen, mb->check_subject, end_subject, utf, &ncount);
+          (void)dfa_extuni_view(c, ptr + clen, check_subject, end_subject, utf, &ncount, mb);
           count++;
           ADD_NEW_DATA(-state_offset, count, ncount);
         }
@@ -2072,7 +2693,7 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
             next_active_state--;
           }
 
-          (void)PRIV(extuni)(c, ptr + clen, mb->check_subject, end_subject, utf, &ncount);
+          (void)dfa_extuni_view(c, ptr + clen, check_subject, end_subject, utf, &ncount, mb);
           ADD_NEW_DATA(-(state_offset + count), 0, ncount);
         }
 
@@ -2376,7 +2997,7 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
         count = current_state->count; // Number already matched
         if (clen > 0)
         {
-          PCRE2_SPTR nptr;
+          DFA_SPTR_VIEW nptr;
           int ncount = 0;
           if (codevalue == OP_EXTUNI_EXTRA + OP_TYPEPOSUPTO)
           {
@@ -2384,7 +3005,7 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
             next_active_state--;
           }
 
-          nptr = PRIV(extuni)(c, ptr + clen, mb->check_subject, end_subject, utf, &ncount);
+          nptr = dfa_extuni_view(c, ptr + clen, check_subject, end_subject, utf, &ncount, mb);
           if (nptr >= end_subject && (mb->moptions & PCRE2_PARTIAL_HARD) != 0)
             reset_could_continue = TRUE;
           if (++count >= (int)GET2(code, 1))
@@ -2612,8 +3233,8 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
         if (clen > 0)
         {
           int ncount = 0;
-          PCRE2_SPTR nptr =
-              PRIV(extuni)(c, ptr + clen, mb->check_subject, end_subject, utf, &ncount);
+          DFA_SPTR_VIEW nptr =
+              dfa_extuni_view(c, ptr + clen, check_subject, end_subject, utf, &ncount, mb);
           if (nptr >= end_subject && (mb->moptions & PCRE2_PARTIAL_HARD) != 0)
             reset_could_continue = TRUE;
           ADD_NEW_DATA(-(state_offset + 1), 0, ncount);
@@ -3010,7 +3631,7 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
         {
           BOOL isinclass = FALSE;
           int next_state_offset;
-          PCRE2_SPTR ecode;
+          DFA_SPTR_VIEW ecode;
 
 #ifdef SUPPORT_WIDE_CHARS
           /* An extended class may have a table or a list of single characters,
@@ -3022,7 +3643,8 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
             ecode = code + GET(code, 1);
             if (clen > 0)
               isinclass =
-                  PRIV(xclass)(c, code + 1 + LINK_SIZE, (const uint8_t *)mb->start_code, utf);
+                  PRIV(xclass)(c, dfa_sptr_single(code + 1 + LINK_SIZE),
+                               (const uint8_t *)mb->start_code, utf);
           }
 
           /* A nested set-based class has internal opcodes for performing
@@ -3032,8 +3654,8 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
           {
             ecode = code + GET(code, 1);
             if (clen > 0)
-              isinclass = PRIV(eclass)(c, code + 1 + LINK_SIZE, ecode,
-                                       (const uint8_t *)mb->start_code, utf);
+              isinclass = PRIV(eclass)(c, dfa_sptr_single(code + 1 + LINK_SIZE),
+                                       dfa_sptr_single(ecode), (const uint8_t *)mb->start_code, utf);
           }
 
           else
@@ -3175,21 +3797,21 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
       case OP_ASSERTBACK_NOT:
         {
           int rc;
-          int *local_workspace;
-          PCRE2_SIZE *local_offsets;
-          PCRE2_SPTR endasscode = code + GET(code, 1);
-          RWS_anchor *rws = (RWS_anchor *)RWS;
+          DFA_INT_VIEW local_workspace;
+          DFA_SIZE_VIEW local_offsets;
+          DFA_SPTR_VIEW endasscode = code + GET(code, 1);
+          DFA_RWS_SINGLE rws = dfa_rws_from_int(RWS);
 
           if (rws->free < RWS_RSIZE + RWS_OVEC_OSIZE)
           {
             rc = more_workspace(&rws, RWS_OVEC_OSIZE, mb);
             if (rc != 0)
               return rc;
-            RWS = (int *)rws;
+            RWS = dfa_rws_to_int(rws);
           }
 
-          local_offsets = (PCRE2_SIZE *)(RWS + rws->size - rws->free);
-          local_workspace = ((int *)local_offsets) + RWS_OVEC_OSIZE;
+          local_offsets = dfa_size_view_at_int(RWS, rws->size - rws->free, RWS_OVEC_OSIZE / OVEC_UNIT);
+          local_workspace = dfa_int_view_at(RWS, rws->size - rws->free + RWS_OVEC_OSIZE, RWS_RSIZE);
           PCRE2_ASSERT(rws->free >= RWS_RSIZE + RWS_OVEC_OSIZE);
           rws->free -= RWS_RSIZE + RWS_OVEC_OSIZE;
 
@@ -3205,7 +3827,7 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
                                   local_workspace,                   // workspace vector
                                   RWS_RSIZE,                         // size of same
                                   rlevel,                            // function recursion level
-                                  RWS);                              // recursion workspace
+                                  RWS, code_length);                              // recursion workspace
 
           rws->free += RWS_RSIZE + RWS_OVEC_OSIZE;
 
@@ -3289,22 +3911,22 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
           else
           {
             int rc;
-            int *local_workspace;
-            PCRE2_SIZE *local_offsets;
-            PCRE2_SPTR asscode = code + LINK_SIZE + 1;
-            PCRE2_SPTR endasscode = asscode + GET(asscode, 1);
-            RWS_anchor *rws = (RWS_anchor *)RWS;
+            DFA_INT_VIEW local_workspace;
+            DFA_SIZE_VIEW local_offsets;
+            DFA_SPTR_VIEW asscode = code + LINK_SIZE + 1;
+            DFA_SPTR_VIEW endasscode = asscode + GET(asscode, 1);
+            DFA_RWS_SINGLE rws = dfa_rws_from_int(RWS);
 
             if (rws->free < RWS_RSIZE + RWS_OVEC_OSIZE)
             {
               rc = more_workspace(&rws, RWS_OVEC_OSIZE, mb);
               if (rc != 0)
                 return rc;
-              RWS = (int *)rws;
+              RWS = dfa_rws_to_int(rws);
             }
 
-            local_offsets = (PCRE2_SIZE *)(RWS + rws->size - rws->free);
-            local_workspace = ((int *)local_offsets) + RWS_OVEC_OSIZE;
+            local_offsets = dfa_size_view_at_int(RWS, rws->size - rws->free, RWS_OVEC_OSIZE / OVEC_UNIT);
+            local_workspace = dfa_int_view_at(RWS, rws->size - rws->free + RWS_OVEC_OSIZE, RWS_RSIZE);
             PCRE2_ASSERT(rws->free >= RWS_RSIZE + RWS_OVEC_OSIZE);
             rws->free -= RWS_RSIZE + RWS_OVEC_OSIZE;
 
@@ -3320,7 +3942,7 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
                                     local_workspace,                   // workspace vector
                                     RWS_RSIZE,                         // size of same
                                     rlevel,                            // function recursion level
-                                    RWS);                              // recursion workspace
+                                    RWS, code_length);                              // recursion workspace
 
             rws->free += RWS_RSIZE + RWS_OVEC_OSIZE;
 
@@ -3343,10 +3965,10 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
       case OP_RECURSE:
         {
           int rc;
-          int *local_workspace;
-          PCRE2_SIZE *local_offsets;
-          RWS_anchor *rws = (RWS_anchor *)RWS;
-          PCRE2_SPTR callpat = start_code + GET(code, 1);
+          DFA_INT_VIEW local_workspace;
+          DFA_SIZE_VIEW local_offsets;
+          DFA_RWS_SINGLE rws = dfa_rws_from_int(RWS);
+          DFA_SPTR_VIEW callpat = start_code + GET(code, 1);
           uint32_t recno = (callpat == mb->start_code) ? 0 : GET2(callpat, 1 + LINK_SIZE);
 
           /* Argument list has not been supported yet. */
@@ -3358,11 +3980,11 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
             rc = more_workspace(&rws, RWS_OVEC_RSIZE, mb);
             if (rc != 0)
               return rc;
-            RWS = (int *)rws;
+            RWS = dfa_rws_to_int(rws);
           }
 
-          local_offsets = (PCRE2_SIZE *)(RWS + rws->size - rws->free);
-          local_workspace = ((int *)local_offsets) + RWS_OVEC_RSIZE;
+          local_offsets = dfa_size_view_at_int(RWS, rws->size - rws->free, RWS_OVEC_RSIZE / OVEC_UNIT);
+          local_workspace = dfa_int_view_at(RWS, rws->size - rws->free + RWS_OVEC_RSIZE, RWS_RSIZE);
           PCRE2_ASSERT(rws->free >= RWS_RSIZE + RWS_OVEC_RSIZE);
           rws->free -= RWS_RSIZE + RWS_OVEC_RSIZE;
 
@@ -3373,7 +3995,7 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
           for (dfa_recursion_info *ri = mb->recursive; ri != NULL; ri = ri->prevrec)
           {
             if (recno == ri->group_num && ptr == ri->subject_position &&
-                mb->last_used_ptr == ri->last_used_ptr)
+                last_used_ptr == ri->last_used_ptr)
               return PCRE2_ERROR_RECURSELOOP;
           }
 
@@ -3381,10 +4003,10 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
           catch infinite loops. */
 
           new_recursive.group_num = recno;
-          new_recursive.subject_position = ptr;
-          new_recursive.last_used_ptr = mb->last_used_ptr;
+          new_recursive.subject_position = dfa_sptr_single(ptr);
+          new_recursive.last_used_ptr = dfa_sptr_single(last_used_ptr);
           new_recursive.prevrec = mb->recursive;
-          mb->recursive = &new_recursive;
+          dfa_mb_set_recursive(mb, &new_recursive);
 
           rc = internal_dfa_match(mb,                                // fixed match data
                                   callpat,                           // this subexpression's code
@@ -3395,10 +4017,10 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
                                   local_workspace,                   // workspace vector
                                   RWS_RSIZE,                         // size of same
                                   rlevel,                            // function recursion level
-                                  RWS);                              // recursion workspace
+                                  RWS, code_length);                              // recursion workspace
 
           rws->free += RWS_RSIZE + RWS_OVEC_RSIZE;
-          mb->recursive = new_recursive.prevrec; // Done this recursion
+          dfa_mb_set_recursive(mb, new_recursive.prevrec); // Done this recursion
 
           /* Ran out of internal offsets */
 
@@ -3417,8 +4039,8 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
 #if defined SUPPORT_UNICODE && PCRE2_CODE_UNIT_WIDTH != 32
               if (utf)
               {
-                PCRE2_SPTR p = start_subject + local_offsets[rc];
-                PCRE2_SPTR pp = start_subject + local_offsets[rc + 1];
+                DFA_SPTR_VIEW p = start_subject + local_offsets[rc];
+                DFA_SPTR_VIEW pp = start_subject + local_offsets[rc + 1];
                 while (p < pp)
                   if (NOT_FIRSTCU(*p++))
                     charcount--;
@@ -3448,11 +4070,11 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
       case OP_BRAPOSZERO:
         {
           int rc;
-          int *local_workspace;
-          PCRE2_SIZE *local_offsets;
+          DFA_INT_VIEW local_workspace;
+          DFA_SIZE_VIEW local_offsets;
           PCRE2_SIZE charcount, matched_count;
-          PCRE2_SPTR local_ptr = ptr;
-          RWS_anchor *rws = (RWS_anchor *)RWS;
+          DFA_SPTR_VIEW local_ptr = ptr;
+          DFA_RWS_SINGLE rws = dfa_rws_from_int(RWS);
           BOOL allow_zero;
 
           if (rws->free < RWS_RSIZE + RWS_OVEC_OSIZE)
@@ -3460,11 +4082,11 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
             rc = more_workspace(&rws, RWS_OVEC_OSIZE, mb);
             if (rc != 0)
               return rc;
-            RWS = (int *)rws;
+            RWS = dfa_rws_to_int(rws);
           }
 
-          local_offsets = (PCRE2_SIZE *)(RWS + rws->size - rws->free);
-          local_workspace = ((int *)local_offsets) + RWS_OVEC_OSIZE;
+          local_offsets = dfa_size_view_at_int(RWS, rws->size - rws->free, RWS_OVEC_OSIZE / OVEC_UNIT);
+          local_workspace = dfa_int_view_at(RWS, rws->size - rws->free + RWS_OVEC_OSIZE, RWS_RSIZE);
           PCRE2_ASSERT(rws->free >= RWS_RSIZE + RWS_OVEC_OSIZE);
           rws->free -= RWS_RSIZE + RWS_OVEC_OSIZE;
 
@@ -3493,7 +4115,7 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
                                     local_workspace,                   // workspace vector
                                     RWS_RSIZE,                         // size of same
                                     rlevel,                            // function recursion level
-                                    RWS);                              // recursion workspace
+                                    RWS, code_length);                              // recursion workspace
 
             /* Failed to match */
 
@@ -3521,7 +4143,7 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
 
           if (matched_count > 0 || allow_zero)
           {
-            PCRE2_SPTR end_subpattern = code;
+            DFA_SPTR_VIEW end_subpattern = code;
             int next_state_offset;
 
             do
@@ -3554,8 +4176,8 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
             }
             else
             {
-              PCRE2_SPTR p = ptr;
-              PCRE2_SPTR pp = local_ptr;
+              DFA_SPTR_VIEW p = ptr;
+              DFA_SPTR_VIEW pp = local_ptr;
               charcount = (PCRE2_SIZE)(pp - p);
 #if defined SUPPORT_UNICODE && PCRE2_CODE_UNIT_WIDTH != 32
               if (utf)
@@ -3578,20 +4200,20 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
       case OP_ONCE:
         {
           int rc;
-          int *local_workspace;
-          PCRE2_SIZE *local_offsets;
-          RWS_anchor *rws = (RWS_anchor *)RWS;
+          DFA_INT_VIEW local_workspace;
+          DFA_SIZE_VIEW local_offsets;
+          DFA_RWS_SINGLE rws = dfa_rws_from_int(RWS);
 
           if (rws->free < RWS_RSIZE + RWS_OVEC_OSIZE)
           {
             rc = more_workspace(&rws, RWS_OVEC_OSIZE, mb);
             if (rc != 0)
               return rc;
-            RWS = (int *)rws;
+            RWS = dfa_rws_to_int(rws);
           }
 
-          local_offsets = (PCRE2_SIZE *)(RWS + rws->size - rws->free);
-          local_workspace = ((int *)local_offsets) + RWS_OVEC_OSIZE;
+          local_offsets = dfa_size_view_at_int(RWS, rws->size - rws->free, RWS_OVEC_OSIZE / OVEC_UNIT);
+          local_workspace = dfa_int_view_at(RWS, rws->size - rws->free + RWS_OVEC_OSIZE, RWS_RSIZE);
           PCRE2_ASSERT(rws->free >= RWS_RSIZE + RWS_OVEC_OSIZE);
           rws->free -= RWS_RSIZE + RWS_OVEC_OSIZE;
 
@@ -3604,13 +4226,13 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
                                   local_workspace,                   // workspace vector
                                   RWS_RSIZE,                         // size of same
                                   rlevel,                            // function recursion level
-                                  RWS);                              // recursion workspace
+                                  RWS, code_length);                              // recursion workspace
 
           rws->free += RWS_RSIZE + RWS_OVEC_OSIZE;
 
           if (rc >= 0)
           {
-            PCRE2_SPTR end_subpattern = code;
+            DFA_SPTR_VIEW end_subpattern = code;
             PCRE2_SIZE charcount = local_offsets[1] - local_offsets[0];
             int next_state_offset, repeat_state_offset;
 
@@ -3668,8 +4290,8 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
 #if defined SUPPORT_UNICODE && PCRE2_CODE_UNIT_WIDTH != 32
               if (utf)
               {
-                PCRE2_SPTR p = start_subject + local_offsets[0];
-                PCRE2_SPTR pp = start_subject + local_offsets[1];
+                DFA_SPTR_VIEW p = start_subject + local_offsets[0];
+                DFA_SPTR_VIEW pp = start_subject + local_offsets[1];
                 while (p < pp)
                   if (NOT_FIRSTCU(*p++))
                     charcount--;
@@ -3739,7 +4361,7 @@ internal_dfa_match(dfa_match_block *mb, PCRE2_SPTR this_start_code, PCRE2_SPTR c
            (                                               // or ...
                ptr >= end_subject &&                       // End of subject and
                (                                           //   either
-                   ptr > mb->start_used_ptr ||             //   Inspected non-empty string
+                   ptr > start_used_ptr ||             //   Inspected non-empty string
                    mb->allowemptypartial                   //   or pattern has lookbehind
                    )                                       //   or could match empty
                )))
@@ -3791,7 +4413,8 @@ Returns:        > 0 => number of match offset pairs placed in offsets
 */
 
 PCRE2_EXP_DEFN int PCRE2_CALL_CONVENTION
-pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
+pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE subject,
+                PCRE2_SIZE length,
                 PCRE2_SIZE start_offset, uint32_t options, pcre2_match_data *match_data,
                 pcre2_match_context *mcontext, int *workspace, PCRE2_SIZE wscount)
 {
@@ -3799,21 +4422,22 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
 
   const pcre2_real_code *re = (const pcre2_real_code *)code;
   uint32_t original_options = options;
+  PCRE2_SIZE code_length = 0;
 
   PCRE2_UCHAR null_str[1] = { 0xcd };
-  PCRE2_SPTR original_subject = subject;
-  PCRE2_SPTR start_match;
-  PCRE2_SPTR end_subject;
-  PCRE2_SPTR bumpalong_limit;
-  PCRE2_SPTR req_cu_ptr;
+  DFA_SPTR_SINGLE original_subject = dfa_original_subject(subject);
+  DFA_SPTR_VIEW start_match;
+  DFA_SPTR_VIEW end_subject;
+  DFA_SPTR_VIEW bumpalong_limit;
+  ptrdiff_t req_cu_offset;
 
   BOOL utf, anchored, startline, firstline;
   BOOL has_first_cu = FALSE;
   BOOL has_req_cu = FALSE;
 
 #if PCRE2_CODE_UNIT_WIDTH == 8
-  PCRE2_SPTR memchr_found_first_cu = NULL;
-  PCRE2_SPTR memchr_found_first_cu2 = NULL;
+  DFA_SPTR_NULL_VIEW memchr_found_first_cu = NULL;
+  DFA_SPTR_NULL_VIEW memchr_found_first_cu2 = NULL;
 #endif
 
   PCRE2_UCHAR first_cu = 0;
@@ -3821,7 +4445,7 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
   PCRE2_UCHAR req_cu = 0;
   PCRE2_UCHAR req_cu2 = 0;
 
-  const uint8_t *start_bits = NULL;
+  DFA_BYTE_NULL_VIEW start_bits = NULL;
 
   /* We need to have mb pointing to a match block, because the IS_NEWLINE macro
   is used below, and it expects NLBLOCK to be defined as a pointer. */
@@ -3836,8 +4460,8 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
   obtained from the heap. At the start of each block is an anchor structure.*/
 
   int base_recursion_workspace[RWS_BASE_SIZE];
-  RWS_anchor *rws = (RWS_anchor *)base_recursion_workspace;
-  rws->next = NULL;
+    DFA_RWS_SINGLE rws = dfa_rws_from_int(base_recursion_workspace);
+    dfa_rws_set_next(rws, NULL);
   rws->size = RWS_BASE_SIZE;
   rws->free = RWS_BASE_SIZE - RWS_ANCHOR_SIZE;
 
@@ -3855,6 +4479,7 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
     rc = PCRE2_ERROR_NULL;
     goto EXIT;
   }
+  code_length = (re->blocksize - re->code_start) / sizeof(PCRE2_UCHAR);
 
   if ((options & ~PUBLIC_DFA_MATCH_OPTIONS) != 0)
   {
@@ -3863,9 +4488,7 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
   }
 
   if (length == PCRE2_ZERO_TERMINATED)
-  {
-    length = PRIV(strlen)(subject);
-  }
+    length = dfa_strlen(subject);
 
   if (wscount < DFA_WORKSPACE_MIN)
   {
@@ -3942,6 +4565,12 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
   /* The workspace is indexed using int, so ignore any excess. */
 
   int wscount_int = (wscount > INT_MAX) ? INT_MAX : (int)wscount;
+  DFA_INT_VIEW workspace_view = dfa_int_view(workspace, wscount_int);
+  DFA_SPTR_VIEW subject_view = dfa_public_sptr_view(subject, length);
+  DFA_SPTR_VIEW start_subject = subject_view;
+  DFA_SPTR_VIEW check_subject = subject_view;
+  DFA_SPTR_VIEW dfa_newline_end = subject_view + length;
+  DFA_BYTE_VIEW tables = dfa_byte_view(re->tables, TABLES_LENGTH);
 
   /* If restarting after a partial match, do some sanity checks on the contents
   of the workspace. The first two ints say which of the two state lists that
@@ -3950,8 +4579,8 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
 
   if ((options & PCRE2_DFA_RESTART) != 0)
   {
-    if ((workspace[0] & (-2)) != 0 || workspace[1] < 1 ||
-        workspace[1] > (wscount_int - 2) / (2 * INTS_PER_STATEBLOCK))
+    if ((workspace_view[0] & (-2)) != 0 || workspace_view[1] < 1 ||
+        workspace_view[1] > (wscount_int - 2) / (2 * INTS_PER_STATEBLOCK))
     {
       rc = PCRE2_ERROR_DFA_BADRESTART;
       goto EXIT;
@@ -3961,9 +4590,9 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
   /* Set some local values */
 
   utf = (re->overall_options & PCRE2_UTF) != 0;
-  start_match = subject + start_offset;
-  end_subject = subject + length;
-  req_cu_ptr = start_match - 1;
+  start_match = subject_view + start_offset;
+  end_subject = subject_view + length;
+  req_cu_offset = (ptrdiff_t)start_offset - 1;
   anchored = (options & (PCRE2_ANCHORED | PCRE2_DFA_RESTART)) != 0 ||
              (re->overall_options & PCRE2_ANCHORED) != 0;
 
@@ -3977,14 +4606,14 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
   /* Initialize and set up the fixed fields in the callout block, with a pointer
   in the match block. */
 
-  mb->cb = &cb;
+  dfa_mb_set_cb(mb, &cb);
   cb.version = 2;
-  cb.subject = subject;
-  cb.subject_length = (PCRE2_SIZE)(end_subject - subject);
+  cb.subject = original_subject;
+  cb.subject_length = length;
   cb.callout_flags = 0;
   cb.capture_top = 1; // No capture support
   cb.capture_last = 0;
-  cb.mark = NULL; // No (*MARK) support
+  dfa_clear_mark(&cb); // No (*MARK) support
 
   /* Get data from the match context, if present, and fill in the remaining
   fields in the match block. It is an error to set an offset limit without
@@ -3992,7 +4621,7 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
 
   if (mcontext == NULL)
   {
-    mb->callout = NULL;
+    dfa_mb_clear_callout(mb);
     mb->memctl = re->memctl;
     mb->match_limit = PRIV(default_match_context).match_limit;
     mb->match_limit_depth = PRIV(default_match_context).depth_limit;
@@ -4008,7 +4637,7 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
         goto EXIT;
       }
 
-      bumpalong_limit = subject + mcontext->offset_limit;
+      bumpalong_limit = subject_view + mcontext->offset_limit;
     }
 
     mb->callout = mcontext->callout;
@@ -4028,11 +4657,11 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
   if (mb->heap_limit > re->limit_heap)
     mb->heap_limit = re->limit_heap;
 
-  mb->start_code = (PCRE2_SPTR)((const uint8_t *)re + re->code_start);
+  mb->start_code = dfa_sptr_single(dfa_code_view(re));
   mb->tables = re->tables;
-  mb->start_subject = subject;
-  mb->check_subject = subject;
-  mb->end_subject = end_subject;
+  mb->start_subject = dfa_sptr_single(subject_view);
+  mb->check_subject = dfa_sptr_single(subject_view);
+  mb->end_subject = dfa_sptr_single(end_subject);
   mb->start_offset = start_offset;
   mb->allowemptypartial = (re->max_lookbehind > 0) || (re->flags & PCRE2_MATCH_EMPTY) != 0;
   mb->moptions = options;
@@ -4094,7 +4723,7 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
 #ifdef SUPPORT_UNICODE
   if (utf && (options & PCRE2_NO_UTF_CHECK) == 0)
   {
-    PCRE2_SPTR check_subject = start_match; // start_match includes offset
+    check_subject = start_match; // start_match includes offset
 
     if (start_offset > 0)
     {
@@ -4106,10 +4735,10 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
         goto EXIT;
       }
 
-      for (i = re->max_lookbehind; i > 0 && check_subject > subject; i--)
+      for (i = re->max_lookbehind; i > 0 && check_subject > subject_view; i--)
       {
         check_subject--;
-        while (check_subject > subject &&
+        while (check_subject > subject_view &&
 #if PCRE2_CODE_UNIT_WIDTH == 8
                (*check_subject & 0xc0) == 0x80)
 #else  /* 16-bit */
@@ -4119,22 +4748,23 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
       }
 #else  /* In the 32-bit library, one code unit equals one character. */
       check_subject -= re->max_lookbehind;
-      if (check_subject < subject)
-        check_subject = subject;
+      if (check_subject < subject_view)
+        check_subject = subject_view;
 #endif /* PCRE2_CODE_UNIT_WIDTH != 32 */
     }
 
     /* Validate the relevant portion of the subject. After an error, adjust the
     offset to be an absolute offset in the whole string. */
 
-    rc = PRIV(valid_utf)(check_subject, length - (PCRE2_SIZE)(check_subject - subject),
+    rc = PRIV(valid_utf)(dfa_sptr_single(check_subject),
+                         length - (PCRE2_SIZE)(check_subject - subject_view),
                          &(match_data->startchar));
     if (rc != 0)
     {
-      match_data->startchar += (PCRE2_SIZE)(check_subject - subject);
+      match_data->startchar += (PCRE2_SIZE)(check_subject - subject_view);
       goto EXIT;
     }
-    mb->check_subject = check_subject;
+    mb->check_subject = dfa_sptr_single(check_subject);
   }
 #endif /* SUPPORT_UNICODE */
 
@@ -4147,7 +4777,7 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
     first_cu = first_cu2 = (PCRE2_UCHAR)(re->first_codeunit);
     if ((re->flags & PCRE2_FIRSTCASELESS) != 0)
     {
-      first_cu2 = TABLE_GET(first_cu, mb->tables + fcc_offset, first_cu);
+      first_cu2 = TABLE_GET(first_cu, tables + fcc_offset, first_cu);
 #ifdef SUPPORT_UNICODE
 #if PCRE2_CODE_UNIT_WIDTH == 8
       if (first_cu > 127 && !utf && (re->overall_options & PCRE2_UCP) != 0)
@@ -4160,7 +4790,7 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
     }
   }
   else if (!startline && (re->flags & PCRE2_FIRSTMAPSET) != 0)
-    start_bits = re->start_bitmap;
+    start_bits = dfa_byte_view(re->start_bitmap, 32);
 
   /* There may be a "last known required code unit" set. */
 
@@ -4170,7 +4800,7 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
     req_cu = req_cu2 = (PCRE2_UCHAR)(re->last_codeunit);
     if ((re->flags & PCRE2_LASTCASELESS) != 0)
     {
-      req_cu2 = TABLE_GET(req_cu, mb->tables + fcc_offset, req_cu);
+      req_cu2 = TABLE_GET(req_cu, tables + fcc_offset, req_cu);
 #ifdef SUPPORT_UNICODE
 #if PCRE2_CODE_UNIT_WIDTH == 8
       if (req_cu > 127 && !utf && (re->overall_options & PCRE2_UCP) != 0)
@@ -4189,17 +4819,17 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
 
   if ((match_data->flags & PCRE2_MD_COPIED_SUBJECT) != 0)
   {
-    match_data->memctl.free((void *)match_data->subject, match_data->memctl.memory_data);
+    dfa_match_data_free_copied_subject(match_data);
     match_data->flags &= ~PCRE2_MD_COPIED_SUBJECT;
   }
 
-  match_data->subject = NULL;
+  dfa_match_data_clear_subject(match_data);
   match_data->subject_length = 0;
 
   /* Fill in fields that are always returned in the match data. */
 
   match_data->code = re;
-  match_data->mark = NULL;
+  dfa_match_data_clear_subject(match_data);
   match_data->matchedby = PCRE2_MATCHEDBY_DFA_INTERPRETER;
   match_data->options = original_options;
 
@@ -4230,11 +4860,11 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
 
       if (firstline)
       {
-        PCRE2_SPTR t = start_match;
+        DFA_SPTR_VIEW t = start_match;
 #ifdef SUPPORT_UNICODE
         if (utf)
         {
-          while (t < end_subject && !IS_NEWLINE(t))
+          while (t < end_subject && !DFA_IS_NEWLINE(t))
           {
             t++;
             ACROSSCHAR(t < end_subject, t, t++);
@@ -4242,7 +4872,7 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
         }
         else
 #endif
-          while (t < end_subject && !IS_NEWLINE(t))
+          while (t < end_subject && !DFA_IS_NEWLINE(t))
             t++;
         end_subject = t;
       }
@@ -4299,8 +4929,8 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
             make a huge difference when the strings are very long and only one
             case is actually present. */
 
-            PCRE2_SPTR pp1 = NULL;
-            PCRE2_SPTR pp2 = NULL;
+            DFA_SPTR_NULL_VIEW pp1 = NULL;
+            DFA_SPTR_NULL_VIEW pp2 = NULL;
             PCRE2_SIZE searchlength = end_subject - start_match;
 
             /* If we haven't got a previously found position for first_cu, or if
@@ -4309,7 +4939,7 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
 
             if (memchr_found_first_cu == NULL || start_match > memchr_found_first_cu)
             {
-              pp1 = memchr(start_match, first_cu, searchlength);
+              pp1 = dfa_memchr_view(start_match, first_cu, searchlength);
               memchr_found_first_cu = (pp1 == NULL) ? end_subject : pp1;
             }
 
@@ -4323,7 +4953,7 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
 
             if (memchr_found_first_cu2 == NULL || start_match > memchr_found_first_cu2)
             {
-              pp2 = memchr(start_match, first_cu2, searchlength);
+              pp2 = dfa_memchr_view(start_match, first_cu2, searchlength);
               memchr_found_first_cu2 = (pp2 == NULL) ? end_subject : pp2;
             }
 
@@ -4351,9 +4981,8 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
             while (start_match < end_subject && *start_match != first_cu)
               start_match++;
 #else /* 8-bit code units */
-            start_match = memchr(start_match, first_cu, end_subject - start_match);
-            if (start_match == NULL)
-              start_match = end_subject;
+            DFA_SPTR_NULL_VIEW found = dfa_memchr_view(start_match, first_cu, end_subject - start_match);
+            start_match = (found == NULL) ? end_subject : found;
 #endif
           }
 
@@ -4368,7 +4997,7 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
           allowed to start with the first code unit of a newline. */
 
           if ((mb->moptions & (PCRE2_PARTIAL_HARD | PCRE2_PARTIAL_SOFT)) == 0 &&
-              start_match >= mb->end_subject)
+              start_match >= dfa_newline_end)
             break;
         }
 
@@ -4377,12 +5006,12 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
 
         else if (startline)
         {
-          if (start_match > mb->start_subject + start_offset)
+          if (start_match > subject_view + start_offset)
           {
 #ifdef SUPPORT_UNICODE
             if (utf)
             {
-              while (start_match < end_subject && !WAS_NEWLINE(start_match))
+              while (start_match < end_subject && !DFA_WAS_NEWLINE(start_match))
               {
                 start_match++;
                 ACROSSCHAR(start_match < end_subject, start_match, start_match++);
@@ -4390,7 +5019,7 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
             }
             else
 #endif
-              while (start_match < end_subject && !WAS_NEWLINE(start_match))
+              while (start_match < end_subject && !DFA_WAS_NEWLINE(start_match))
                 start_match++;
 
             /* If we have just passed a CR and the newline option is ANY or
@@ -4426,20 +5055,20 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
           /* See comment above in first_cu checking about the next line. */
 
           if ((mb->moptions & (PCRE2_PARTIAL_HARD | PCRE2_PARTIAL_SOFT)) == 0 &&
-              start_match >= mb->end_subject)
+              start_match >= dfa_newline_end)
             break;
         }
       } // End of first code unit handling
 
       /* Restore fudged end_subject */
 
-      end_subject = mb->end_subject;
+      end_subject = subject_view + length;
 
       /* The following two optimizations are disabled for partial matching. */
 
       if ((mb->moptions & (PCRE2_PARTIAL_HARD | PCRE2_PARTIAL_SOFT)) == 0)
       {
-        PCRE2_SPTR p;
+        DFA_SPTR_VIEW p;
 
         /* The minimum matching length is a lower bound; no actual string of that
         length may actually match the pattern. Although the value is, strictly,
@@ -4472,7 +5101,7 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
         patterns. */
 
         p = start_match + (has_first_cu ? 1 : 0);
-        if (has_req_cu && p > req_cu_ptr)
+        if (has_req_cu && (ptrdiff_t)dfa_ptr_offset(subject_view, p) > req_cu_offset)
         {
           PCRE2_SIZE check_length = end_subject - start_match;
 
@@ -4491,14 +5120,18 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
                 }
               }
 #else  /* 8-bit code units */
-              PCRE2_SPTR pp = p;
-              p = memchr(pp, req_cu, end_subject - pp);
-              if (p == NULL)
+              DFA_SPTR_VIEW pp = p;
+              DFA_SPTR_NULL_VIEW found = dfa_memchr_view(pp, req_cu, end_subject - pp);
+              if (found == NULL)
               {
-                p = memchr(pp, req_cu2, end_subject - pp);
-                if (p == NULL)
+                found = dfa_memchr_view(pp, req_cu2, end_subject - pp);
+                if (found == NULL)
                   p = end_subject;
+                else
+                  p = found;
               }
+              else
+                p = found;
 #endif /* PCRE2_CODE_UNIT_WIDTH != 8 */
             }
 
@@ -4517,9 +5150,8 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
               }
 
 #else /* 8-bit code units */
-              p = memchr(p, req_cu, end_subject - p);
-              if (p == NULL)
-                p = end_subject;
+              DFA_SPTR_NULL_VIEW found = dfa_memchr_view(p, req_cu, end_subject - p);
+              p = (found == NULL) ? end_subject : found;
 #endif
             }
 
@@ -4533,7 +5165,7 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
             found it, so that we don't search again next time round the loop if
             the start hasn't passed this code unit yet. */
 
-            req_cu_ptr = p;
+            req_cu_offset = (ptrdiff_t)dfa_ptr_offset(subject_view, p);
           }
         }
       }
@@ -4548,20 +5180,21 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
 
     /* OK, now we can do the business */
 
-    mb->start_used_ptr = start_match;
-    mb->last_used_ptr = start_match;
-    mb->recursive = NULL;
+    dfa_mb_set_ptr(&mb->start_used_ptr, start_match);
+    dfa_mb_set_ptr(&mb->last_used_ptr, start_match);
+    dfa_mb_set_recursive(mb, NULL);
 
     rc = internal_dfa_match(mb,                                  // fixed match data
-                            mb->start_code,                      // this subexpression's code
+                            dfa_code_view(re),                   // this subexpression's code
                             start_match,                         // where we currently are
                             start_offset,                        // start offset in subject
-                            match_data->ovector,                 // offset vector
+                            dfa_size_view(match_data->ovector,
+                                          2 * (PCRE2_SIZE)match_data->oveccount), // offset vector
                             (uint32_t)match_data->oveccount * 2, // actual size of same
-                            workspace,                           // workspace vector
+                            workspace_view,                      // workspace vector
                             wscount_int,                         // size of same
                             0,                                   // function recurse level
-                            base_recursion_workspace);           // initial workspace for recursion
+                            base_recursion_workspace, code_length);           // initial workspace for recursion
 
     /* Anything other than "no match" means we are done, always; otherwise, carry
     on only if not anchored. PCRE2_ERROR_NOMATCH can come only from a callout,
@@ -4574,33 +5207,35 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
 
       if (rc == PCRE2_ERROR_PARTIAL && match_data->oveccount > 0)
       {
-        match_data->ovector[0] = (PCRE2_SIZE)(start_match - subject);
-        match_data->ovector[1] = (PCRE2_SIZE)(end_subject - subject);
+        match_data->ovector[0] = (PCRE2_SIZE)(start_match - subject_view);
+        match_data->ovector[1] = (PCRE2_SIZE)(end_subject - subject_view);
       }
 
       if (rc >= 0 || rc == PCRE2_ERROR_PARTIAL)
       {
-        match_data->subject = original_subject;
+        dfa_match_data_set_subject(match_data, original_subject);
         match_data->subject_length = length;
         match_data->start_offset = start_offset;
-        match_data->leftchar = (PCRE2_SIZE)(mb->start_used_ptr - subject);
-        match_data->rightchar = (PCRE2_SIZE)(mb->last_used_ptr - subject);
-        match_data->startchar = (PCRE2_SIZE)(start_match - subject);
+        match_data->leftchar = dfa_ptr_offset(subject_view, dfa_mb_ptr_view(mb, mb->start_used_ptr));
+        match_data->rightchar = dfa_ptr_offset(subject_view, dfa_mb_ptr_view(mb, mb->last_used_ptr));
+        match_data->startchar = (PCRE2_SIZE)(start_match - subject_view);
       }
 
       if (rc >= 0 && (options & PCRE2_COPY_MATCHED_SUBJECT) != 0)
       {
-        match_data->subject =
+        DFA_VOID_SINGLE copied_allocation =
             match_data->memctl.malloc(CU2BYTES(length + 1), match_data->memctl.memory_data);
-        if (match_data->subject == NULL)
+        dfa_match_data_set_subject_allocation(match_data, copied_allocation);
+        if (copied_allocation == NULL)
         {
           match_data->subject_length = 0;
           rc = PCRE2_ERROR_NOMEMORY;
           goto EXIT;
         }
 
-        memcpy((void *)match_data->subject, subject, CU2BYTES(length));
-        ((PCRE2_UCHAR *)match_data->subject)[length] = 0;
+        DFA_U8_VIEW copied = dfa_match_data_subject_buffer(match_data, CU2BYTES(length + 1));
+        memcpy(copied, subject_view, CU2BYTES(length));
+        copied[length] = 0;
 
         match_data->flags |= PCRE2_MD_COPIED_SUBJECT;
       }
@@ -4611,7 +5246,7 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
     /* Advance to the next subject character unless we are at the end of a line
     and firstline is set. */
 
-    if (firstline && IS_NEWLINE(start_match))
+    if (firstline && DFA_IS_NEWLINE(start_match))
       break;
     start_match++;
 #ifdef SUPPORT_UNICODE
@@ -4635,17 +5270,17 @@ pcre2_dfa_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
   } // "Bumpalong" loop
 
 NOMATCH_EXIT:
-  match_data->subject = original_subject;
+  dfa_match_data_set_subject(match_data, original_subject);
   match_data->subject_length = length;
   match_data->start_offset = start_offset;
   rc = PCRE2_ERROR_NOMATCH;
 
 EXIT:
-  while (rws->next != NULL)
+  while (dfa_rws_next(rws) != NULL)
   {
-    RWS_anchor *next = rws->next;
-    rws->next = next->next;
-    mb->memctl.free(next, mb->memctl.memory_data);
+    DFA_RWS_NULL_SINGLE next = dfa_rws_next(rws);
+    dfa_rws_set_next(rws, dfa_rws_next(next));
+    mb->memctl.free(dfa_rws_void(next), mb->memctl.memory_data);
   }
 
   match_data->rc = rc;
@@ -4657,5 +5292,7 @@ EXIT:
 #undef NLBLOCK /* Block containing newline information */
 #undef PSSTART /* Field containing processed string start */
 #undef PSEND   /* Field containing processed string end */
+#undef DFA_IS_NEWLINE
+#undef DFA_WAS_NEWLINE
 
 /* End of pcre2_dfa_match.c */

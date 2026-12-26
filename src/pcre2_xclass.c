@@ -46,6 +46,115 @@ pcre2_match() and pcre2_dfa_match(). */
 
 #include "pcre2_internal.h"
 
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+extern const ucd_record PRIV(ucd_records)[1563];
+extern const uint16_t PRIV(ucd_stage1)[8704];
+extern const uint16_t PRIV(ucd_stage2)[40192];
+extern const uint32_t PRIV(ucd_script_sets)[476];
+extern const uint32_t PRIV(ucd_boolprop_sets)[382];
+extern const uint32_t PRIV(ucp_gentype)[30];
+typedef PCRE2_SPTR XCLASS_LOCAL_SPTR_VIEW __bidi_indexable;
+typedef const uint8_t *XCLASS_LOCAL_BYTE_VIEW __bidi_indexable;
+typedef const uint32_t *XCLASS_LOCAL_U32_VIEW __bidi_indexable;
+typedef PCRE2_UCHAR *XCLASS_LOCAL_UNSAFE_SPTR __unsafe_indexable;
+typedef const uint8_t *XCLASS_LOCAL_UNSAFE_BYTE __unsafe_indexable;
+#  define XCLASS_LOCAL_UNSAFE __unsafe
+#else
+typedef PCRE2_SPTR XCLASS_LOCAL_SPTR_VIEW;
+typedef const uint8_t *XCLASS_LOCAL_BYTE_VIEW;
+typedef const uint32_t *XCLASS_LOCAL_U32_VIEW;
+typedef PCRE2_UCHAR *XCLASS_LOCAL_UNSAFE_SPTR;
+typedef const uint8_t *XCLASS_LOCAL_UNSAFE_BYTE;
+#  define XCLASS_LOCAL_UNSAFE
+#endif
+
+XCLASS_LOCAL_UNSAFE static XCLASS_LOCAL_SPTR_VIEW
+xclass_data_view(PCRE2_SPTR data)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  XCLASS_LOCAL_UNSAFE_SPTR p = (XCLASS_LOCAL_UNSAFE_SPTR)data;
+  uint32_t length = GET(p, -LINK_SIZE);
+  PCRE2_SIZE view_length = length - (1 + LINK_SIZE);
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, data,
+                                       view_length * sizeof(PCRE2_UCHAR));
+#else
+  return data;
+#endif
+}
+
+XCLASS_LOCAL_UNSAFE static PCRE2_SPTR
+xclass_single(XCLASS_LOCAL_SPTR_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_SPTR, p);
+#else
+  return p;
+#endif
+}
+
+XCLASS_LOCAL_UNSAFE static XCLASS_LOCAL_SPTR_VIEW
+xclass_range_view(PCRE2_SPTR start, PCRE2_SPTR end)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, start,
+                                       (PCRE2_SIZE)(end - start) * sizeof(*start));
+#else
+  (void)end;
+  return start;
+#endif
+}
+
+XCLASS_LOCAL_UNSAFE static XCLASS_LOCAL_SPTR_VIEW
+xclass_range_end(XCLASS_LOCAL_SPTR_VIEW base, PCRE2_SPTR start, PCRE2_SPTR end)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return base + (end - start);
+#else
+  (void)base;
+  (void)start;
+  return end;
+#endif
+}
+
+XCLASS_LOCAL_UNSAFE static XCLASS_LOCAL_BYTE_VIEW
+xclass_char_view(const uint8_t *end, uint32_t offset)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  XCLASS_LOCAL_UNSAFE_BYTE p = (XCLASS_LOCAL_UNSAFE_BYTE)end;
+  p -= offset;
+  return __unsafe_forge_bidi_indexable(const uint8_t *, p, offset);
+#else
+  return end - offset;
+#endif
+}
+
+XCLASS_LOCAL_UNSAFE static XCLASS_LOCAL_U32_VIEW
+xclass_u32_view(const uint32_t *p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(const uint32_t *, p, count * sizeof(*p));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+static uint16_t
+xclass_read16(XCLASS_LOCAL_BYTE_VIEW p)
+{
+  uint16_t value;
+  memcpy(&value, p, sizeof(value));
+  return value;
+}
+
+static uint32_t
+xclass_read32(XCLASS_LOCAL_BYTE_VIEW p)
+{
+  uint32_t value;
+  memcpy(&value, p, sizeof(value));
+  return value;
+}
+
 
 
 /*************************************************
@@ -64,13 +173,14 @@ Returns:      TRUE if character matches, else FALSE
 */
 
 BOOL
-PRIV(xclass)(uint32_t c, PCRE2_SPTR data, const uint8_t *char_lists_end, BOOL utf)
+PRIV(xclass)(uint32_t c, PCRE2_SPTR data_single, const uint8_t *char_lists_end, BOOL utf)
 {
+  XCLASS_LOCAL_SPTR_VIEW data = xclass_data_view(data_single);
   /* Update PRIV(update_classbits) when this function is changed. */
   PCRE2_UCHAR t;
   BOOL not_negated = (*data & XCL_NOT) == 0;
   uint32_t type, max_index, min_index, value;
-  const uint8_t *next_char;
+  XCLASS_LOCAL_BYTE_VIEW next_char;
 
 #if PCRE2_CODE_UNIT_WIDTH == 8
   /* In 8 bit mode, this must always be TRUE. Help the compiler to know that. */
@@ -90,6 +200,8 @@ PRIV(xclass)(uint32_t c, PCRE2_SPTR data, const uint8_t *char_lists_end, BOOL ut
   /* Match against the list of Unicode properties. We won't ever
   encounter XCL_PROP or XCL_NOTPROP when UTF support is not compiled. */
 #ifdef SUPPORT_UNICODE
+  XCLASS_LOCAL_U32_VIEW script_sets = xclass_u32_view(PRIV(ucd_script_sets), 476);
+  XCLASS_LOCAL_U32_VIEW boolprop_sets = xclass_u32_view(PRIV(ucd_boolprop_sets), 382);
   if (*data == XCL_PROP || *data == XCL_NOTPROP)
   {
     /* The UCD record is the same for all properties. */
@@ -126,7 +238,7 @@ PRIV(xclass)(uint32_t c, PCRE2_SPTR data, const uint8_t *char_lists_end, BOOL ut
 
       case PT_SCX:
         ok = (data[1] == prop->script ||
-              MAPBIT(PRIV(ucd_script_sets) + UCD_SCRIPTX_PROP(prop), data[1]) != 0);
+              MAPBIT(script_sets + UCD_SCRIPTX_PROP(prop), data[1]) != 0);
         if (ok == isprop)
           return not_negated;
         break;
@@ -188,7 +300,7 @@ PRIV(xclass)(uint32_t c, PCRE2_SPTR data, const uint8_t *char_lists_end, BOOL ut
         break;
 
       case PT_BOOL:
-        ok = MAPBIT(PRIV(ucd_boolprop_sets) + UCD_BPROPS_PROP(prop), data[1]) != 0;
+        ok = MAPBIT(boolprop_sets + UCD_BPROPS_PROP(prop), data[1]) != 0;
         if (ok == isprop)
           return not_negated;
         break;
@@ -316,7 +428,7 @@ PRIV(xclass)(uint32_t c, PCRE2_SPTR data, const uint8_t *char_lists_end, BOOL ut
 #endif /* CODE_UNIT_WIDTH */
 
   /* Align characters. */
-  next_char = char_lists_end - (GET(data, 0) << 1);
+  next_char = xclass_char_view(char_lists_end, GET(data, 0) << 1);
   type &= XCL_TYPE_MASK;
 
   /* Alignment check. */
@@ -327,7 +439,7 @@ PRIV(xclass)(uint32_t c, PCRE2_SPTR data, const uint8_t *char_lists_end, BOOL ut
     max_index = type & XCL_ITEM_COUNT_MASK;
     if (max_index == XCL_ITEM_COUNT_MASK)
     {
-      max_index = *(const uint16_t *)next_char;
+      max_index = xclass_read16(next_char);
       PCRE2_ASSERT(max_index >= XCL_ITEM_COUNT_MASK);
       next_char += 2;
     }
@@ -344,16 +456,16 @@ PRIV(xclass)(uint32_t c, PCRE2_SPTR data, const uint8_t *char_lists_end, BOOL ut
 
     if (max_index == XCL_ITEM_COUNT_MASK)
     {
-      max_index = *(const uint16_t *)next_char;
+      max_index = xclass_read16(next_char);
       PCRE2_ASSERT(max_index >= XCL_ITEM_COUNT_MASK);
       next_char += 2;
     }
 
-    if (max_index == 0 || c < *(const uint16_t *)next_char)
+    if (max_index == 0 || c < xclass_read16(next_char))
       return ((type & XCL_BEGIN_WITH_RANGE) != 0) == not_negated;
 
     min_index = 0;
-    value = ((const uint16_t *)next_char)[--max_index];
+    value = xclass_read16(next_char + (--max_index) * 2);
     if (c >= value)
       return (value == c || (value & XCL_CHAR_END) == 0) == not_negated;
 
@@ -363,11 +475,11 @@ PRIV(xclass)(uint32_t c, PCRE2_SPTR data, const uint8_t *char_lists_end, BOOL ut
     while (TRUE)
     {
       uint32_t mid_index = (min_index + max_index) >> 1;
-      value = ((const uint16_t *)next_char)[mid_index];
+      value = xclass_read16(next_char + mid_index * 2);
 
       if (c < value)
         max_index = mid_index - 1;
-      else if (((const uint16_t *)next_char)[mid_index + 1] <= c)
+      else if (xclass_read16(next_char + (mid_index + 1) * 2) <= c)
         min_index = mid_index + 1;
       else
         return (value == c || (value & XCL_CHAR_END) == 0) == not_negated;
@@ -378,7 +490,7 @@ PRIV(xclass)(uint32_t c, PCRE2_SPTR data, const uint8_t *char_lists_end, BOOL ut
   max_index = type & XCL_ITEM_COUNT_MASK;
   if (max_index == XCL_ITEM_COUNT_MASK)
   {
-    max_index = *(const uint16_t *)next_char;
+    max_index = xclass_read16(next_char);
     PCRE2_ASSERT(max_index >= XCL_ITEM_COUNT_MASK);
     next_char += 2;
   }
@@ -396,7 +508,7 @@ PRIV(xclass)(uint32_t c, PCRE2_SPTR data, const uint8_t *char_lists_end, BOOL ut
   {
     if (max_index == XCL_ITEM_COUNT_MASK)
     {
-      max_index = *(const uint32_t *)next_char;
+      max_index = xclass_read32(next_char);
       PCRE2_ASSERT(max_index >= XCL_ITEM_COUNT_MASK);
       next_char += 4;
     }
@@ -411,15 +523,15 @@ PRIV(xclass)(uint32_t c, PCRE2_SPTR data, const uint8_t *char_lists_end, BOOL ut
 
   if (max_index == XCL_ITEM_COUNT_MASK)
   {
-    max_index = *(const uint32_t *)next_char;
+    max_index = xclass_read32(next_char);
     next_char += 4;
   }
 
-  if (max_index == 0 || c < *(const uint32_t *)next_char)
+  if (max_index == 0 || c < xclass_read32(next_char))
     return ((type & XCL_BEGIN_WITH_RANGE) != 0) == not_negated;
 
   min_index = 0;
-  value = ((const uint32_t *)next_char)[--max_index];
+  value = xclass_read32(next_char + (--max_index) * 4);
   if (c >= value)
     return (value == c || (value & XCL_CHAR_END) == 0) == not_negated;
 
@@ -429,11 +541,11 @@ PRIV(xclass)(uint32_t c, PCRE2_SPTR data, const uint8_t *char_lists_end, BOOL ut
   while (TRUE)
   {
     uint32_t mid_index = (min_index + max_index) >> 1;
-    value = ((const uint32_t *)next_char)[mid_index];
+    value = xclass_read32(next_char + mid_index * 4);
 
     if (c < value)
       max_index = mid_index - 1;
-    else if (((const uint32_t *)next_char)[mid_index + 1] <= c)
+    else if (xclass_read32(next_char + (mid_index + 1) * 4) <= c)
       min_index = mid_index + 1;
     else
       return (value == c || (value & XCL_CHAR_END) == 0) == not_negated;
@@ -459,10 +571,12 @@ Returns:      TRUE if character matches, else FALSE
 */
 
 BOOL
-PRIV(eclass)(uint32_t c, PCRE2_SPTR data_start, PCRE2_SPTR data_end, const uint8_t *char_lists_end,
-             BOOL utf)
+PRIV(eclass)(uint32_t c, PCRE2_SPTR data_start_single, PCRE2_SPTR data_end_single,
+             const uint8_t *char_lists_end, BOOL utf)
 {
-  PCRE2_SPTR ptr = data_start;
+  XCLASS_LOCAL_SPTR_VIEW data_start = xclass_range_view(data_start_single, data_end_single);
+  XCLASS_LOCAL_SPTR_VIEW data_end = xclass_range_end(data_start, data_start_single, data_end_single);
+  XCLASS_LOCAL_SPTR_VIEW ptr = data_start;
   PCRE2_UCHAR flags;
   uint32_t stack = 0;
   int stack_depth = 0;
@@ -517,7 +631,7 @@ PRIV(eclass)(uint32_t c, PCRE2_SPTR data_start, PCRE2_SPTR data_end, const uint8
 
     case ECL_XCLASS:
       {
-        uint32_t matched = PRIV(xclass)(c, ptr + 1 + LINK_SIZE, char_lists_end, utf);
+        uint32_t matched = PRIV(xclass)(c, xclass_single(ptr + 1 + LINK_SIZE), char_lists_end, utf);
 
         ptr += GET(ptr, 1);
         stack = (stack << 1) | matched;

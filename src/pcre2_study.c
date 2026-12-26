@@ -45,6 +45,216 @@ collecting data (e.g. minimum matching length). */
 
 #include "pcre2_internal.h"
 
+/* Compiled-code cursors are views into the allocation described by
+re->blocksize.  Raw pointers are confined to helpers which cross the older
+internal APIs or recover a cursor from an offset. */
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+#  define STUDY_NULLABLE _Nullable
+#  define STUDY_NONNULL _Nonnull
+#  define STUDY_UNSAFE __unsafe
+extern const uint8_t PRIV(OP_lengths)[173];
+extern const uint32_t PRIV(ucd_caseless_sets)[118];
+extern const ucd_record PRIV(ucd_records)[1563];
+extern const uint16_t PRIV(ucd_stage1)[8704];
+extern const uint16_t PRIV(ucd_stage2)[40192];
+extern const uint32_t PRIV(ucp_gentype)[30];
+typedef PCRE2_SPTR STUDY_NONNULL STUDY_SPTR_VIEW __bidi_indexable;
+typedef PCRE2_SPTR STUDY_NULLABLE STUDY_SPTR_NULL_VIEW __bidi_indexable;
+typedef PCRE2_SPTR STUDY_SPTR_SINGLE __single;
+typedef PCRE2_UCHAR *STUDY_NONNULL STUDY_U8_VIEW __bidi_indexable;
+typedef PCRE2_UCHAR *STUDY_NULLABLE STUDY_U8_NULL_VIEW __bidi_indexable;
+typedef const uint8_t *STUDY_NONNULL STUDY_BYTE_VIEW __bidi_indexable;
+typedef const uint8_t *STUDY_NULLABLE STUDY_BYTE_NULL_VIEW __bidi_indexable;
+typedef int *STUDY_NONNULL STUDY_INT_VIEW __bidi_indexable;
+typedef uint8_t *STUDY_NONNULL STUDY_BITMAP_VIEW __bidi_indexable;
+typedef const uint32_t *STUDY_NONNULL STUDY_U32_VIEW __bidi_indexable;
+typedef PCRE2_SPTR STUDY_SPTR_RAW __unsafe_indexable;
+typedef PCRE2_UCHAR *STUDY_U8_RAW __unsafe_indexable;
+typedef const uint8_t *STUDY_BYTE_RAW __unsafe_indexable;
+#else
+#  define STUDY_NULLABLE
+#  define STUDY_NONNULL
+#  define STUDY_UNSAFE
+typedef PCRE2_SPTR STUDY_SPTR_VIEW;
+typedef PCRE2_SPTR STUDY_SPTR_NULL_VIEW;
+typedef PCRE2_SPTR STUDY_SPTR_SINGLE;
+typedef PCRE2_UCHAR *STUDY_U8_VIEW;
+typedef PCRE2_UCHAR *STUDY_U8_NULL_VIEW;
+typedef const uint8_t *STUDY_BYTE_VIEW;
+typedef const uint8_t *STUDY_BYTE_NULL_VIEW;
+typedef int *STUDY_INT_VIEW;
+typedef uint8_t *STUDY_BITMAP_VIEW;
+typedef const uint32_t *STUDY_U32_VIEW;
+typedef PCRE2_SPTR STUDY_SPTR_RAW;
+typedef PCRE2_UCHAR *STUDY_U8_RAW;
+typedef const uint8_t *STUDY_BYTE_RAW;
+#endif
+
+STUDY_UNSAFE static STUDY_SPTR_VIEW
+study_sptr_view(PCRE2_SPTR p, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, p, length * sizeof(*p));
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+STUDY_UNSAFE static STUDY_SPTR_NULL_VIEW
+study_sptr_null_view(PCRE2_SPTR STUDY_NULLABLE p, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, p, length * sizeof(*p));
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+STUDY_UNSAFE static STUDY_SPTR_SINGLE
+study_sptr_single(STUDY_SPTR_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_SPTR, p);
+#else
+  return p;
+#endif
+}
+
+STUDY_UNSAFE static STUDY_U8_VIEW
+study_u8_view(PCRE2_UCHAR *p, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_UCHAR *, p, length * sizeof(*p));
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+STUDY_UNSAFE static STUDY_BYTE_VIEW
+study_byte_view(const uint8_t *p, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(const uint8_t *, p, length);
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+STUDY_UNSAFE static STUDY_SPTR_VIEW
+study_name_slot_view(const pcre2_real_code *re, PCRE2_SIZE index)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  STUDY_BYTE_RAW base = (STUDY_BYTE_RAW)re + sizeof(pcre2_real_code);
+  PCRE2_SIZE offset = index * re->name_entry_size;
+  PCRE2_SIZE bytes = (PCRE2_SIZE)re->name_count * re->name_entry_size * sizeof(PCRE2_UCHAR);
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, base, bytes) + offset;
+#else
+  return (STUDY_SPTR_VIEW)((STUDY_BYTE_RAW)re + sizeof(pcre2_real_code) +
+                           CU2BYTES(index * re->name_entry_size));
+#endif
+}
+
+STUDY_UNSAFE static STUDY_U8_VIEW
+study_code_view(const pcre2_real_code *re)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  STUDY_BYTE_RAW p = (STUDY_BYTE_RAW)re;
+  p += re->code_start;
+  return __unsafe_forge_bidi_indexable(PCRE2_UCHAR *, p,
+                                       re->blocksize - re->code_start);
+#else
+  return (PCRE2_UCHAR *)((uint8_t *)re + re->code_start);
+#endif
+}
+
+STUDY_UNSAFE static STUDY_BITMAP_VIEW
+study_bitmap_view(pcre2_real_code *re)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(uint8_t *, re->start_bitmap, 32);
+#else
+  return re->start_bitmap;
+#endif
+}
+
+STUDY_UNSAFE static const uint8_t *
+study_re_single_at(const pcre2_real_code *re, PCRE2_SIZE offset)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  STUDY_BYTE_RAW p = (STUDY_BYTE_RAW)re;
+  p += offset;
+  return __unsafe_forge_single(const uint8_t *, p);
+#else
+  return (const uint8_t *)re + offset;
+#endif
+}
+
+STUDY_UNSAFE static STUDY_BYTE_VIEW
+study_char_list_view(const uint8_t *end, PCRE2_SIZE offset, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  STUDY_BYTE_RAW p = (STUDY_BYTE_RAW)end;
+  p -= offset;
+  return __unsafe_forge_bidi_indexable(const uint8_t *, p, length);
+#else
+  (void)length;
+  return end - offset;
+#endif
+}
+
+STUDY_UNSAFE static STUDY_INT_VIEW
+study_int_view(int *p, PCRE2_SIZE count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(int *, p, count * sizeof(*p));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+STUDY_UNSAFE static STUDY_U32_VIEW
+study_u32_view(const uint32_t *p, PCRE2_SIZE count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(const uint32_t *, p, count * sizeof(*p));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+STUDY_UNSAFE static STUDY_SPTR_NULL_VIEW
+study_find_bracket(const pcre2_real_code *re, STUDY_SPTR_VIEW startcode, BOOL utf, int recno)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  STUDY_SPTR_SINGLE p = PRIV(find_bracket)(study_sptr_single(startcode), utf, recno);
+  if (p == NULL)
+    return NULL;
+  STUDY_SPTR_RAW raw_p = (STUDY_SPTR_RAW)p;
+  STUDY_BYTE_RAW raw_end = (STUDY_BYTE_RAW)re;
+  raw_end += re->blocksize;
+  PCRE2_SIZE length = (PCRE2_SIZE)(raw_end - (STUDY_BYTE_RAW)raw_p);
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, p, length);
+#else
+  return PRIV(find_bracket)(startcode, utf, recno);
+#endif
+}
+
+STUDY_UNSAFE static void
+study_set_recurse_prev(recurse_check *recurse, recurse_check * STUDY_NULLABLE prev)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  recurse->prev = prev;
+#else
+  recurse->prev = prev;
+#endif
+}
+
 
 
 /* The maximum remembered capturing brackets minimum. */
@@ -99,8 +309,8 @@ Returns:   the minimum length
 */
 
 static int
-find_minlength(const pcre2_real_code *re, PCRE2_SPTR code, PCRE2_SPTR startcode, BOOL utf,
-               recurse_check *recurses, int *countptr, int *backref_cache)
+find_minlength(const pcre2_real_code *re, STUDY_SPTR_VIEW code, STUDY_SPTR_VIEW startcode, BOOL utf,
+               recurse_check * STUDY_NULLABLE recurses, int *countptr, STUDY_INT_VIEW backref_cache)
 {
   int length = -1;
   int branchlength = 0;
@@ -111,8 +321,8 @@ find_minlength(const pcre2_real_code *re, PCRE2_SPTR code, PCRE2_SPTR startcode,
   uint32_t once_fudge = 0;
   BOOL had_recurse = FALSE;
   BOOL dupcapused = (re->flags & PCRE2_DUPCAPUSED) != 0;
-  PCRE2_SPTR nextbranch = code + GET(code, 1);
-  PCRE2_SPTR cc = code + 1 + LINK_SIZE;
+  STUDY_SPTR_VIEW nextbranch = code + GET(code, 1);
+  STUDY_SPTR_VIEW cc = code + 1 + LINK_SIZE;
   recurse_check this_recurse;
 
   /* If this is a "could be empty" group, its minimum length is 0. */
@@ -138,7 +348,7 @@ find_minlength(const pcre2_real_code *re, PCRE2_SPTR code, PCRE2_SPTR startcode,
   {
     int d, min, recno;
     PCRE2_UCHAR op;
-    PCRE2_SPTR cs, ce;
+    STUDY_SPTR_VIEW cs, ce;
 
     if (branchlength >= (int)UINT16_MAX)
     {
@@ -498,8 +708,7 @@ find_minlength(const pcre2_real_code *re, PCRE2_SPTR code, PCRE2_SPTR startcode,
       if (!dupcapused && (re->overall_options & PCRE2_MATCH_UNSET_BACKREF) == 0)
       {
         int count = GET2(cc, 1 + IMM2_SIZE);
-        PCRE2_SPTR slot = (PCRE2_SPTR)((const uint8_t *)re + sizeof(pcre2_real_code)) +
-                          GET2(cc, 1) * re->name_entry_size;
+        STUDY_SPTR_VIEW slot = study_name_slot_view(re, GET2(cc, 1));
 
         d = INT_MAX;
 
@@ -516,15 +725,16 @@ find_minlength(const pcre2_real_code *re, PCRE2_SPTR code, PCRE2_SPTR startcode,
           }
           else
           {
-            ce = cs = PRIV(find_bracket)(startcode, utf, recno);
-            if (cs == NULL)
+            STUDY_SPTR_NULL_VIEW found = study_find_bracket(re, startcode, utf, recno);
+            if (found == NULL)
               return -2;
+            ce = cs = found;
             do
               ce += GET(ce, 1);
             while (*ce == OP_ALT);
 
             dd = 0;
-            if (!dupcapused || PRIV(find_bracket)(ce, utf, recno) == NULL)
+            if (!dupcapused || study_find_bracket(re, ce, utf, recno) == NULL)
             {
               if (cc > cs && cc < ce) // Simple recursion
               {
@@ -542,7 +752,7 @@ find_minlength(const pcre2_real_code *re, PCRE2_SPTR code, PCRE2_SPTR startcode,
                 }
                 else
                 {
-                  this_recurse.prev = recurses; // No recursion
+                  study_set_recurse_prev(&this_recurse, recurses); // No recursion
                   this_recurse.group = cs;
                   dd = find_minlength(re, cs, startcode, utf, &this_recurse, countptr,
                                       backref_cache);
@@ -587,14 +797,15 @@ find_minlength(const pcre2_real_code *re, PCRE2_SPTR code, PCRE2_SPTR startcode,
 
         if ((re->overall_options & PCRE2_MATCH_UNSET_BACKREF) == 0)
         {
-          ce = cs = PRIV(find_bracket)(startcode, utf, recno);
-          if (cs == NULL)
+          STUDY_SPTR_NULL_VIEW found = study_find_bracket(re, startcode, utf, recno);
+          if (found == NULL)
             return -2;
+          ce = cs = found;
           do
             ce += GET(ce, 1);
           while (*ce == OP_ALT);
 
-          if (!dupcapused || PRIV(find_bracket)(ce, utf, recno) == NULL)
+          if (!dupcapused || study_find_bracket(re, ce, utf, recno) == NULL)
           {
             if (cc > cs && cc < ce) // Simple recursion
             {
@@ -612,7 +823,7 @@ find_minlength(const pcre2_real_code *re, PCRE2_SPTR code, PCRE2_SPTR startcode,
               }
               else // No recursion
               {
-                this_recurse.prev = recurses;
+                study_set_recurse_prev(&this_recurse, recurses);
                 this_recurse.group = cs;
                 d = find_minlength(re, cs, startcode, utf, &this_recurse, countptr, backref_cache);
                 if (d < 0)
@@ -706,7 +917,7 @@ find_minlength(const pcre2_real_code *re, PCRE2_SPTR code, PCRE2_SPTR startcode,
           }
           else
           {
-            this_recurse.prev = recurses;
+            study_set_recurse_prev(&this_recurse, recurses);
             this_recurse.group = cs;
             prev_recurse_d =
                 find_minlength(re, cs, startcode, utf, &this_recurse, countptr, backref_cache);
@@ -834,10 +1045,11 @@ Arguments:
 Returns:        pointer after the character
 */
 
-static PCRE2_SPTR
-set_table_bit(pcre2_real_code *re, PCRE2_SPTR p, BOOL caseless, BOOL utf, BOOL ucp)
+static STUDY_SPTR_VIEW
+set_table_bit(pcre2_real_code *re, STUDY_SPTR_VIEW p, BOOL caseless, BOOL utf, BOOL ucp)
 {
   uint32_t c = *p++; // First code unit
+  STUDY_BYTE_VIEW tables = study_byte_view(re->tables, TABLES_LENGTH);
 
   (void)utf; // Stop compiler warnings when UTF not supported
   (void)ucp;
@@ -902,7 +1114,7 @@ set_table_bit(pcre2_real_code *re, PCRE2_SPTR p, BOOL caseless, BOOL utf, BOOL u
       /* Not UTF or UCP */
 
       if (MAX_255(c))
-        SET_BIT(re->tables[fcc_offset + c]);
+        SET_BIT(tables[fcc_offset + c]);
   }
 
   return p;
@@ -933,14 +1145,15 @@ static void
 set_type_bits(pcre2_real_code *re, int cbit_type, unsigned int table_limit)
 {
   uint32_t c;
+  STUDY_BYTE_VIEW tables = study_byte_view(re->tables, TABLES_LENGTH);
   for (c = 0; c < table_limit; c++)
-    re->start_bitmap[c] |= re->tables[c + cbits_offset + cbit_type];
+    re->start_bitmap[c] |= tables[c + cbits_offset + cbit_type];
 #if defined SUPPORT_UNICODE && PCRE2_CODE_UNIT_WIDTH == 8
   if (table_limit == 32)
     return;
   for (c = 128; c < 256; c++)
   {
-    if ((re->tables[cbits_offset + c / 8] & (1u << (c & 7))) != 0)
+    if ((tables[cbits_offset + c / 8] & (1u << (c & 7))) != 0)
     {
       PCRE2_UCHAR buff[6];
       (void)PRIV(ord2utf)(c, buff);
@@ -975,8 +1188,9 @@ static void
 set_nottype_bits(pcre2_real_code *re, int cbit_type, unsigned int table_limit)
 {
   uint32_t c;
+  STUDY_BYTE_VIEW tables = study_byte_view(re->tables, TABLES_LENGTH);
   for (c = 0; c < table_limit; c++)
-    re->start_bitmap[c] |= (uint8_t)(~(re->tables[c + cbits_offset + cbit_type]));
+    re->start_bitmap[c] |= (uint8_t)(~(tables[c + cbits_offset + cbit_type]));
 #if defined SUPPORT_UNICODE && PCRE2_CODE_UNIT_WIDTH == 8
   if (table_limit != 32)
     for (c = 24; c < 32; c++)
@@ -1002,12 +1216,12 @@ Arguments:
 Returns:         nothing
 */
 static void
-study_char_list(PCRE2_SPTR code, uint8_t *start_bitmap, const uint8_t *char_lists_end)
+study_char_list(STUDY_SPTR_VIEW code, STUDY_BITMAP_VIEW start_bitmap, const uint8_t *char_lists_end)
 {
   uint32_t type, list_ind;
   uint32_t char_list_add = XCL_CHAR_LIST_LOW_16_ADD;
   uint32_t range_start = ~(uint32_t)0, range_end = 0;
-  const uint8_t *next_char;
+  PCRE2_SIZE next_offset;
   PCRE2_UCHAR start_buffer[6], end_buffer[6];
   PCRE2_UCHAR start, end;
 
@@ -1016,7 +1230,7 @@ study_char_list(PCRE2_SPTR code, uint8_t *start_bitmap, const uint8_t *char_list
   code += 2;
 
   /* Align characters. */
-  next_char = char_lists_end - (GET(code, 0) << 1);
+  next_offset = GET(code, 0) << 1;
   type &= XCL_TYPE_MASK;
   list_ind = 0;
 
@@ -1031,13 +1245,19 @@ study_char_list(PCRE2_SPTR code, uint8_t *start_bitmap, const uint8_t *char_list
     {
       if (list_ind <= 1)
       {
-        item_count = *(const uint16_t *)next_char;
-        next_char += 2;
+        uint16_t value;
+        memcpy(&value, study_char_list_view(char_lists_end, next_offset, sizeof(value)),
+               sizeof(value));
+        item_count = value;
+        next_offset -= sizeof(value);
       }
       else
       {
-        item_count = *(const uint32_t *)next_char;
-        next_char += 4;
+        uint32_t value;
+        memcpy(&value, study_char_list_view(char_lists_end, next_offset, sizeof(value)),
+               sizeof(value));
+        item_count = value;
+        next_offset -= sizeof(value);
       }
     }
 
@@ -1045,13 +1265,19 @@ study_char_list(PCRE2_SPTR code, uint8_t *start_bitmap, const uint8_t *char_list
     {
       if (list_ind <= 1)
       {
-        range_end = *(const uint16_t *)next_char;
-        next_char += 2;
+        uint16_t value;
+        memcpy(&value, study_char_list_view(char_lists_end, next_offset, sizeof(value)),
+               sizeof(value));
+        range_end = value;
+        next_offset -= sizeof(value);
       }
       else
       {
-        range_end = *(const uint32_t *)next_char;
-        next_char += 4;
+        uint32_t value;
+        memcpy(&value, study_char_list_view(char_lists_end, next_offset, sizeof(value)),
+               sizeof(value));
+        range_end = value;
+        next_offset -= sizeof(value);
       }
 
       if ((range_end & XCL_CHAR_END) != 0)
@@ -1161,7 +1387,7 @@ Returns:       SSB_FAIL     => Failed to find any starting code units
 */
 
 static int
-set_start_bits(pcre2_real_code *re, PCRE2_SPTR code, BOOL utf, BOOL ucp, int *depthptr)
+set_start_bits(pcre2_real_code *re, STUDY_SPTR_VIEW code, BOOL utf, BOOL ucp, int *depthptr)
 {
   uint32_t c;
   int yield = SSB_DONE;
@@ -1179,7 +1405,7 @@ set_start_bits(pcre2_real_code *re, PCRE2_SPTR code, BOOL utf, BOOL ucp, int *de
   do
   {
     BOOL try_next = TRUE;
-    PCRE2_SPTR tcode = code + 1 + LINK_SIZE;
+    STUDY_SPTR_VIEW tcode = code + 1 + LINK_SIZE;
 
     if (*code == OP_CBRA || *code == OP_SCBRA || *code == OP_CBRAPOS || *code == OP_SCBRAPOS)
       tcode += IMM2_SIZE;
@@ -1187,8 +1413,8 @@ set_start_bits(pcre2_real_code *re, PCRE2_SPTR code, BOOL utf, BOOL ucp, int *de
     while (try_next) // Loop for items in this branch
     {
       int rc;
-      PCRE2_SPTR ncode;
-      const uint8_t *classmap = NULL;
+      STUDY_SPTR_VIEW ncode;
+      STUDY_BYTE_NULL_VIEW classmap = NULL;
 #ifdef SUPPORT_WIDE_CHARS
       PCRE2_UCHAR xclassflags;
 #endif
@@ -1294,7 +1520,7 @@ set_start_bits(pcre2_real_code *re, PCRE2_SPTR code, BOOL utf, BOOL ucp, int *de
         if (tcode[1] != PT_CLIST)
           return SSB_FAIL;
         {
-          const uint32_t *p = PRIV(ucd_caseless_sets) + tcode[2];
+          const uint32_t *p = study_u32_view(PRIV(ucd_caseless_sets), 118) + tcode[2];
           while ((c = *p++) < NOTACHAR)
           {
 #if defined SUPPORT_UNICODE && PCRE2_CODE_UNIT_WIDTH == 8
@@ -1830,7 +2056,7 @@ set_start_bits(pcre2_real_code *re, PCRE2_SPTR code, BOOL utf, BOOL ucp, int *de
         map pointer if there is one, and fall through. */
 
         classmap =
-            ((xclassflags & XCL_MAP) == 0) ? NULL : (const uint8_t *)(tcode + 1 + LINK_SIZE + 1);
+            ((xclassflags & XCL_MAP) == 0) ? NULL : (STUDY_BYTE_VIEW)(tcode + 1 + LINK_SIZE + 1);
 
         /* In UTF-8 mode, scan the character list and set bits for leading bytes,
         then jump to handle the map. */
@@ -1839,12 +2065,12 @@ set_start_bits(pcre2_real_code *re, PCRE2_SPTR code, BOOL utf, BOOL ucp, int *de
         if (utf && (xclassflags & XCL_NOT) == 0)
         {
           PCRE2_UCHAR b, e;
-          PCRE2_SPTR p = tcode + 1 + LINK_SIZE + 1 + ((classmap == NULL) ? 0 : 32);
+          STUDY_SPTR_VIEW p = tcode + 1 + LINK_SIZE + 1 + ((classmap == NULL) ? 0 : 32);
           tcode += GET(tcode, 1);
 
           if (*p >= XCL_LIST)
           {
-            study_char_list(p, re->start_bitmap, ((const uint8_t *)re + re->code_start));
+            study_char_list(p, study_bitmap_view(re), study_re_single_at(re, re->code_start));
             goto HANDLE_CLASSMAP;
           }
 
@@ -1918,7 +2144,7 @@ set_start_bits(pcre2_real_code *re, PCRE2_SPTR code, BOOL utf, BOOL ucp, int *de
         }
         else
         {
-          classmap = (const uint8_t *)(++tcode);
+          classmap = (STUDY_BYTE_VIEW)(++tcode);
           tcode += 32 / sizeof(PCRE2_UCHAR);
         }
 
@@ -2021,13 +2247,14 @@ int
 PRIV(study)(pcre2_real_code *re)
 {
   int count = 0;
-  PCRE2_UCHAR *code;
+  STUDY_U8_VIEW code;
   BOOL utf = (re->overall_options & PCRE2_UTF) != 0;
   BOOL ucp = (re->overall_options & PCRE2_UCP) != 0;
 
   /* Find start of compiled code */
 
-  code = (PCRE2_UCHAR *)((uint8_t *)re + re->code_start);
+  code = study_code_view(re);
+  STUDY_BYTE_VIEW tables = study_byte_view(re->tables, TABLES_LENGTH);
 
   /* For a pattern that has a first code unit, or a multiline pattern that
   matches only at "line start", there is no point in seeking a list of starting
@@ -2058,7 +2285,7 @@ PRIV(study)(pcre2_real_code *re)
       int i;
       int a = -1;
       int b = -1;
-      uint8_t *p = re->start_bitmap;
+      STUDY_BITMAP_VIEW p = study_bitmap_view(re);
       uint32_t flags = PCRE2_FIRSTMAPSET;
 
       for (i = 0; i < 256; p++, i += 8)
@@ -2123,7 +2350,7 @@ PRIV(study)(pcre2_real_code *re)
           }
           else if (b < 0) // Second one found
           {
-            int d = TABLE_GET((unsigned int)c, re->tables + fcc_offset, c);
+            int d = TABLE_GET((unsigned int)c, tables + fcc_offset, c);
 
 #ifdef SUPPORT_UNICODE
             if (utf || ucp)
@@ -2142,7 +2369,7 @@ PRIV(study)(pcre2_real_code *re)
 #ifdef EBCDIC
             /* To match ASCII (which puts the uppercase one in a), swap a & b
             if needed. This doesn't really matter, but neatens the tests. */
-            if (TABLE_GET((unsigned int)a, re->tables + lcc_offset, a) == a)
+            if (TABLE_GET((unsigned int)a, tables + lcc_offset, a) == a)
             {
               b = a;
               a = c;
@@ -2194,8 +2421,9 @@ PRIV(study)(pcre2_real_code *re)
   {
     int min;
     int backref_cache[MAX_CACHE_BACKREF + 1];
+    STUDY_INT_VIEW cache = study_int_view(backref_cache, MAX_CACHE_BACKREF + 1);
     backref_cache[0] = 0; // Highest one that is set
-    min = find_minlength(re, code, code, utf, NULL, &count, backref_cache);
+    min = find_minlength(re, code, code, utf, NULL, &count, cache);
     switch (min)
     {
     case -1: // \C in UTF mode or over-complex regex

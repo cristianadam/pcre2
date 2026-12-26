@@ -41,6 +41,98 @@ POSSIBILITY OF SUCH DAMAGE.
 
 #include "pcre2_internal.h"
 
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+extern const uint8_t PRIV(OP_lengths)[173];
+typedef PCRE2_SPTR PCRE2_LOCAL_SPTR_VIEW __bidi_indexable;
+typedef const uint8_t *PCRE2_LOCAL_BYTE_VIEW __bidi_indexable;
+typedef void *PCRE2_LOCAL_VOID_VIEW __bidi_indexable;
+#  define PCRE2_LOCAL_UNSAFE __unsafe
+#  define PCRE2_LOCAL_NULLABLE _Nullable
+#  define PCRE2_LOCAL_SIZED_BY(n) __sized_by(n)
+#else
+typedef PCRE2_SPTR PCRE2_LOCAL_SPTR_VIEW;
+typedef const uint8_t *PCRE2_LOCAL_BYTE_VIEW;
+typedef void *PCRE2_LOCAL_VOID_VIEW;
+#  define PCRE2_LOCAL_UNSAFE
+#  define PCRE2_LOCAL_NULLABLE
+#  define PCRE2_LOCAL_SIZED_BY(n)
+#endif
+
+PCRE2_LOCAL_UNSAFE static void
+store_bytes(void *where, const void *PCRE2_LOCAL_SIZED_BY(length) source, size_t length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  PCRE2_LOCAL_VOID_VIEW destination =
+      __unsafe_forge_bidi_indexable(void *, where, length);
+  memcpy(destination, source, length);
+#else
+  memcpy(where, source, length);
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static void
+store_u32(void *where, uint32_t value)
+{
+  store_bytes(where, &value, sizeof(value));
+}
+
+PCRE2_LOCAL_UNSAFE static void
+store_size(void *where, size_t value)
+{
+  store_bytes(where, &value, sizeof(value));
+}
+
+PCRE2_LOCAL_UNSAFE static void
+store_pointer(void *where, const void *PCRE2_LOCAL_NULLABLE value)
+{
+  store_bytes(where, &value, sizeof(value));
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_BYTE_VIEW
+pattern_bytes_view(const pcre2_code *code)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(const uint8_t *, (const uint8_t *)code,
+                                       code->blocksize);
+#else
+  return (const uint8_t *)code;
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_SPTR_VIEW
+pattern_code_view(const pcre2_code *code)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  PCRE2_LOCAL_BYTE_VIEW bytes = pattern_bytes_view(code);
+  PCRE2_SIZE length = BYTES2CU(code->blocksize - code->code_start);
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, bytes + code->code_start,
+                                       length * sizeof(PCRE2_UCHAR));
+#else
+  return (PCRE2_SPTR)((const uint8_t *)code + code->code_start);
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_SPTR
+pattern_name_table(const pcre2_code *code)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  PCRE2_LOCAL_BYTE_VIEW bytes = pattern_bytes_view(code);
+  return __unsafe_forge_single(PCRE2_SPTR, bytes + sizeof(pcre2_real_code));
+#else
+  return (PCRE2_SPTR)((const char *)code + sizeof(pcre2_real_code));
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_SPTR
+pattern_callout_string(PCRE2_LOCAL_SPTR_VIEW code, PCRE2_SIZE offset)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_SPTR, code + offset);
+#else
+  return code + offset;
+#endif
+}
+
 
 
 /*************************************************
@@ -122,125 +214,127 @@ pcre2_pattern_info(const pcre2_code *code, uint32_t what, void *where)
   switch (what)
   {
   case PCRE2_INFO_ALLOPTIONS:
-    *((uint32_t *)where) = code->overall_options;
+    store_u32(where, code->overall_options);
     break;
 
   case PCRE2_INFO_ARGOPTIONS:
-    *((uint32_t *)where) = code->compile_options;
+    store_u32(where, code->compile_options);
     break;
 
   case PCRE2_INFO_BACKREFMAX:
-    *((uint32_t *)where) = code->top_backref;
+    store_u32(where, code->top_backref);
     break;
 
   case PCRE2_INFO_BSR:
-    *((uint32_t *)where) = code->bsr_convention;
+    store_u32(where, code->bsr_convention);
     break;
 
   case PCRE2_INFO_CAPTURECOUNT:
-    *((uint32_t *)where) = code->top_bracket;
+    store_u32(where, code->top_bracket);
     break;
 
   case PCRE2_INFO_DEPTHLIMIT:
-    *((uint32_t *)where) = code->limit_depth;
+    store_u32(where, code->limit_depth);
     if (code->limit_depth == UINT32_MAX)
       return PCRE2_ERROR_UNSET;
     break;
 
   case PCRE2_INFO_EXTRAOPTIONS:
-    *((uint32_t *)where) = code->extra_options;
+    store_u32(where, code->extra_options);
     break;
 
   case PCRE2_INFO_FIRSTCODETYPE:
-    *((uint32_t *)where) = ((code->flags & PCRE2_FIRSTSET) != 0)    ? 1
+    store_u32(where, ((code->flags & PCRE2_FIRSTSET) != 0)    ? 1
                            : ((code->flags & PCRE2_STARTLINE) != 0) ? 2
-                                                                    : 0;
+                                                                    : 0);
     break;
 
   case PCRE2_INFO_FIRSTCODEUNIT:
-    *((uint32_t *)where) = ((code->flags & PCRE2_FIRSTSET) != 0) ? code->first_codeunit : 0;
+    store_u32(where, ((code->flags & PCRE2_FIRSTSET) != 0) ? code->first_codeunit : 0);
     break;
 
   case PCRE2_INFO_FIRSTBITMAP:
-    *((const uint8_t **)where) =
-        ((code->flags & PCRE2_FIRSTMAPSET) != 0) ? &(code->start_bitmap[0]) : NULL;
+    if ((code->flags & PCRE2_FIRSTMAPSET) != 0)
+      store_pointer(where, &code->start_bitmap[0]);
+    else
+      store_pointer(where, NULL);
     break;
 
   case PCRE2_INFO_FRAMESIZE:
-    *((size_t *)where) = offsetof(heapframe, ovector) + code->top_bracket * 2 * sizeof(PCRE2_SIZE);
+    store_size(where, offsetof(heapframe, ovector) + code->top_bracket * 2 * sizeof(PCRE2_SIZE));
     break;
 
   case PCRE2_INFO_HASBACKSLASHC:
-    *((uint32_t *)where) = (code->flags & PCRE2_HASBKC) != 0;
+    store_u32(where, (code->flags & PCRE2_HASBKC) != 0);
     break;
 
   case PCRE2_INFO_HASCRORLF:
-    *((uint32_t *)where) = (code->flags & PCRE2_HASCRORLF) != 0;
+    store_u32(where, (code->flags & PCRE2_HASCRORLF) != 0);
     break;
 
   case PCRE2_INFO_HEAPLIMIT:
-    *((uint32_t *)where) = code->limit_heap;
+    store_u32(where, code->limit_heap);
     if (code->limit_heap == UINT32_MAX)
       return PCRE2_ERROR_UNSET;
     break;
 
   case PCRE2_INFO_JCHANGED:
-    *((uint32_t *)where) = (code->flags & PCRE2_JCHANGED) != 0;
+    store_u32(where, (code->flags & PCRE2_JCHANGED) != 0);
     break;
 
   case PCRE2_INFO_JITSIZE:
 #ifdef SUPPORT_JIT
-    *((size_t *)where) =
-        (code->executable_jit != NULL) ? PRIV(jit_get_size)(code->executable_jit) : 0;
+    store_size(where,
+        (code->executable_jit != NULL) ? PRIV(jit_get_size)(code->executable_jit) : 0);
 #else
-    *((size_t *)where) = 0;
+    store_size(where, 0);
 #endif
     break;
 
   case PCRE2_INFO_LASTCODETYPE:
-    *((uint32_t *)where) = ((code->flags & PCRE2_LASTSET) != 0) ? 1 : 0;
+    store_u32(where, ((code->flags & PCRE2_LASTSET) != 0) ? 1 : 0);
     break;
 
   case PCRE2_INFO_LASTCODEUNIT:
-    *((uint32_t *)where) = ((code->flags & PCRE2_LASTSET) != 0) ? code->last_codeunit : 0;
+    store_u32(where, ((code->flags & PCRE2_LASTSET) != 0) ? code->last_codeunit : 0);
     break;
 
   case PCRE2_INFO_MATCHEMPTY:
-    *((uint32_t *)where) = (code->flags & PCRE2_MATCH_EMPTY) != 0;
+    store_u32(where, (code->flags & PCRE2_MATCH_EMPTY) != 0);
     break;
 
   case PCRE2_INFO_MATCHLIMIT:
-    *((uint32_t *)where) = code->limit_match;
+    store_u32(where, code->limit_match);
     if (code->limit_match == UINT32_MAX)
       return PCRE2_ERROR_UNSET;
     break;
 
   case PCRE2_INFO_MAXLOOKBEHIND:
-    *((uint32_t *)where) = code->max_lookbehind;
+    store_u32(where, code->max_lookbehind);
     break;
 
   case PCRE2_INFO_MINLENGTH:
-    *((uint32_t *)where) = code->minlength;
+    store_u32(where, code->minlength);
     break;
 
   case PCRE2_INFO_NAMEENTRYSIZE:
-    *((uint32_t *)where) = code->name_entry_size;
+    store_u32(where, code->name_entry_size);
     break;
 
   case PCRE2_INFO_NAMECOUNT:
-    *((uint32_t *)where) = code->name_count;
+    store_u32(where, code->name_count);
     break;
 
   case PCRE2_INFO_NAMETABLE:
-    *((PCRE2_SPTR *)where) = (PCRE2_SPTR)((const char *)code + sizeof(pcre2_real_code));
+    store_pointer(where, pattern_name_table(code));
     break;
 
   case PCRE2_INFO_NEWLINE:
-    *((uint32_t *)where) = code->newline_convention;
+    store_u32(where, code->newline_convention);
     break;
 
   case PCRE2_INFO_SIZE:
-    *((size_t *)where) = code->blocksize;
+    store_size(where, code->blocksize);
     break;
 
   default:
@@ -294,7 +388,7 @@ pcre2_callout_enumerate(const pcre2_code *code,
   BOOL utf = (code->overall_options & PCRE2_UTF) != 0;
 #endif
 
-  PCRE2_SPTR cc = (PCRE2_SPTR)((uint8_t *)code + code->code_start);
+  PCRE2_LOCAL_SPTR_VIEW cc = pattern_code_view(code);
 
   while (TRUE)
   {
@@ -407,7 +501,7 @@ pcre2_callout_enumerate(const pcre2_code *code,
       cb.callout_number = cc[1 + 2 * LINK_SIZE];
       cb.callout_string_offset = 0;
       cb.callout_string_length = 0;
-      cb.callout_string = NULL;
+      memset(&cb.callout_string, 0, sizeof(cb.callout_string));
 
       {
         int rc = callback(&cb, callout_data);
@@ -424,7 +518,7 @@ pcre2_callout_enumerate(const pcre2_code *code,
       cb.callout_number = 0;
       cb.callout_string_offset = GET(cc, 1 + 3 * LINK_SIZE);
       cb.callout_string_length = GET(cc, 1 + 2 * LINK_SIZE) - (1 + 4 * LINK_SIZE) - 2;
-      cb.callout_string = cc + (1 + 4 * LINK_SIZE) + 1;
+      cb.callout_string = pattern_callout_string(cc, (1 + 4 * LINK_SIZE) + 1);
 
       {
         int rc = callback(&cb, callout_data);

@@ -45,6 +45,109 @@ repeats into possessive repeats where possible. */
 
 #include "pcre2_internal.h"
 
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+extern const uint8_t PRIV(OP_lengths)[173];
+extern const ucd_record PRIV(ucd_records)[1563];
+extern const uint16_t PRIV(ucd_stage1)[8704];
+extern const uint16_t PRIV(ucd_stage2)[40192];
+extern const uint32_t PRIV(ucd_script_sets)[476];
+extern const uint32_t PRIV(ucd_caseless_sets)[118];
+extern const uint32_t PRIV(ucp_gentype)[30];
+typedef PCRE2_UCHAR *AUTO_LOCAL_U8_VIEW __bidi_indexable;
+typedef const uint8_t *AUTO_LOCAL_C8_VIEW __bidi_indexable;
+typedef uint32_t *AUTO_LOCAL_U32_VIEW __bidi_indexable;
+typedef const uint32_t *AUTO_LOCAL_CONST_U32_VIEW __bidi_indexable;
+typedef PCRE2_UCHAR *AUTO_LOCAL_UNSAFE_U8 __unsafe_indexable;
+#  define AUTO_LOCAL_UNSAFE __unsafe
+#else
+typedef PCRE2_UCHAR *AUTO_LOCAL_U8_VIEW;
+typedef const uint8_t *AUTO_LOCAL_C8_VIEW;
+typedef uint32_t *AUTO_LOCAL_U32_VIEW;
+typedef const uint32_t *AUTO_LOCAL_CONST_U32_VIEW;
+typedef PCRE2_UCHAR *AUTO_LOCAL_UNSAFE_U8;
+#  define AUTO_LOCAL_UNSAFE
+#endif
+
+AUTO_LOCAL_UNSAFE static AUTO_LOCAL_U8_VIEW
+auto_code_view(PCRE2_UCHAR *code, const compile_block *cb)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  AUTO_LOCAL_UNSAFE_U8 p = (AUTO_LOCAL_UNSAFE_U8)code;
+  AUTO_LOCAL_UNSAFE_U8 workspace = (AUTO_LOCAL_UNSAFE_U8)cb->start_workspace;
+  AUTO_LOCAL_UNSAFE_U8 base = workspace;
+  size_t size = cb->workspace_size;
+  if (cb->start_code != cb->start_workspace)
+  {
+    base = (AUTO_LOCAL_UNSAFE_U8)cb->start_code;
+    size = (size_t)((AUTO_LOCAL_UNSAFE_U8)cb->end_code - base);
+  }
+  size_t offset = (size_t)(p - base);
+  return __unsafe_forge_bidi_indexable(PCRE2_UCHAR *, base, size * sizeof(*p)) + offset;
+#else
+  (void)cb;
+  return code;
+#endif
+}
+
+AUTO_LOCAL_UNSAFE static AUTO_LOCAL_C8_VIEW
+auto_c8_view(const uint8_t *p, size_t length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(const uint8_t *, p, length);
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+AUTO_LOCAL_UNSAFE static AUTO_LOCAL_U32_VIEW
+auto_u32_view(uint32_t *p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(uint32_t *, p, count * sizeof(*p));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+AUTO_LOCAL_UNSAFE static AUTO_LOCAL_CONST_U32_VIEW
+auto_const_u32_view(const uint32_t *p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(const uint32_t *, p, count * sizeof(*p));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+AUTO_LOCAL_UNSAFE static AUTO_LOCAL_C8_VIEW
+auto_bitset_view(AUTO_LOCAL_U8_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(const uint8_t *, p, 32);
+#else
+  return (const uint8_t *)p;
+#endif
+}
+
+AUTO_LOCAL_UNSAFE static PCRE2_SPTR
+auto_sptr_single(AUTO_LOCAL_U8_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_SPTR, p);
+#else
+  return p;
+#endif
+}
+
+AUTO_LOCAL_UNSAFE static AUTO_LOCAL_U8_VIEW
+auto_null_u8(void)
+{
+  return NULL;
+}
+
 
 
 /* This macro represents the max size of list[] and that is used to keep
@@ -209,7 +312,8 @@ static BOOL
 check_char_prop(uint32_t c, unsigned int ptype, unsigned int pdata, BOOL negated)
 {
   BOOL ok, rc;
-  const uint32_t *p;
+  AUTO_LOCAL_CONST_U32_VIEW p;
+  AUTO_LOCAL_CONST_U32_VIEW script_sets = auto_const_u32_view(PRIV(ucd_script_sets), 476);
   const ucd_record *prop = GET_UCD(c);
 
   switch (ptype)
@@ -229,7 +333,7 @@ check_char_prop(uint32_t c, unsigned int ptype, unsigned int pdata, BOOL negated
 
   case PT_SCX:
     ok = (pdata == prop->script ||
-          MAPBIT(PRIV(ucd_script_sets) + UCD_SCRIPTX_PROP(prop), pdata) != 0);
+          MAPBIT(script_sets + UCD_SCRIPTX_PROP(prop), pdata) != 0);
     return ok == negated;
 
     /* These are specials */
@@ -262,7 +366,7 @@ check_char_prop(uint32_t c, unsigned int ptype, unsigned int pdata, BOOL negated
             PRIV(ucp_gentype)[prop->chartype] == ucp_N || c == CHAR_UNDERSCORE) == negated;
 
   case PT_CLIST:
-    p = PRIV(ucd_caseless_sets) + prop->caseset;
+    p = auto_const_u32_view(PRIV(ucd_caseless_sets), 118) + prop->caseset;
     for (;;)
     {
       if (c < *p)
@@ -335,18 +439,20 @@ Returns:      points to the start of the next opcode if *code is accepted
               NULL if *code is not accepted
 */
 
-static PCRE2_SPTR
-get_chr_property_list(PCRE2_SPTR code, BOOL utf, BOOL ucp, const uint8_t *fcc, uint32_t *list)
+static AUTO_LOCAL_U8_VIEW
+get_chr_property_list(AUTO_LOCAL_U8_VIEW code, BOOL utf, BOOL ucp, const compile_block *cb,
+                      AUTO_LOCAL_U32_VIEW list)
 {
+  AUTO_LOCAL_C8_VIEW fcc = auto_c8_view(cb->fcc, TABLES_LENGTH - fcc_offset);
   PCRE2_UCHAR c = *code;
   PCRE2_UCHAR base;
-  PCRE2_SPTR end;
-  PCRE2_SPTR class_end;
+  AUTO_LOCAL_U8_VIEW end;
+  AUTO_LOCAL_U8_VIEW class_end;
   uint32_t chr;
 
 #ifdef SUPPORT_UNICODE
-  uint32_t *clist_dest;
-  const uint32_t *clist_src;
+  AUTO_LOCAL_U32_VIEW clist_dest;
+  AUTO_LOCAL_CONST_U32_VIEW clist_src;
 #else
   (void)utf; // Suppress "unused parameter" compiler warnings
   (void)ucp;
@@ -459,7 +565,7 @@ get_chr_property_list(PCRE2_SPTR code, BOOL utf, BOOL ucp, const uint8_t *fcc, u
 
     /* Convert only if we have enough space. */
 
-    clist_src = PRIV(ucd_caseless_sets) + code[1];
+    clist_src = auto_const_u32_view(PRIV(ucd_caseless_sets), 118) + code[1];
     clist_dest = list + 2;
     code += 2;
 
@@ -529,7 +635,7 @@ get_chr_property_list(PCRE2_SPTR code, BOOL utf, BOOL ucp, const uint8_t *fcc, u
     return end;
   }
 
-  return NULL; // Opcode not accepted
+  return auto_null_u8(); // Opcode not accepted
 }
 
 
@@ -554,20 +660,23 @@ Returns:      TRUE if the auto-possessification is possible
 */
 
 static BOOL
-compare_opcodes(PCRE2_SPTR code, BOOL utf, BOOL ucp, const compile_block *cb,
-                const uint32_t *base_list, PCRE2_SPTR base_end, int *rec_limit)
+compare_opcodes(AUTO_LOCAL_U8_VIEW code, BOOL utf, BOOL ucp, const compile_block *cb,
+                AUTO_LOCAL_CONST_U32_VIEW base_list, AUTO_LOCAL_U8_VIEW base_end, int *rec_limit)
 {
+  AUTO_LOCAL_C8_VIEW cbits = auto_c8_view(cb->cbits, TABLES_LENGTH - cbits_offset);
+  AUTO_LOCAL_C8_VIEW ctypes = auto_c8_view(cb->ctypes, TABLES_LENGTH - ctypes_offset);
   PCRE2_UCHAR c;
   uint32_t list[MAX_LIST];
-  const uint32_t *chr_ptr;
-  const uint32_t *ochr_ptr;
-  const uint32_t *list_ptr;
-  PCRE2_SPTR next_code;
+  AUTO_LOCAL_CONST_U32_VIEW list_view = auto_const_u32_view(list, MAX_LIST);
+  AUTO_LOCAL_CONST_U32_VIEW chr_ptr;
+  AUTO_LOCAL_CONST_U32_VIEW ochr_ptr;
+  AUTO_LOCAL_CONST_U32_VIEW list_ptr;
+  AUTO_LOCAL_U8_VIEW next_code;
 #ifdef SUPPORT_WIDE_CHARS
-  PCRE2_SPTR xclass_flags;
+  AUTO_LOCAL_U8_VIEW xclass_flags;
 #endif
-  const uint8_t *class_bitset;
-  const uint8_t *set1, *set2, *set_end;
+  AUTO_LOCAL_C8_VIEW class_bitset;
+  AUTO_LOCAL_C8_VIEW set1, set2, set_end;
   uint32_t chr;
   BOOL accepted, invert_bits;
   BOOL entered_a_group = FALSE;
@@ -582,7 +691,7 @@ compare_opcodes(PCRE2_SPTR code, BOOL utf, BOOL ucp, const compile_block *cb,
 
   for (;;)
   {
-    PCRE2_SPTR bracode;
+    AUTO_LOCAL_U8_VIEW bracode;
 
     /* All operations move the code pointer forward.
     Therefore infinite recursions are not possible. */
@@ -755,7 +864,7 @@ compare_opcodes(PCRE2_SPTR code, BOOL utf, BOOL ucp, const compile_block *cb,
     /* We now have the next appropriate opcode to compare with the base. Check
     for a supported opcode, and load its properties. */
 
-    code = get_chr_property_list(code, utf, ucp, cb->fcc, list);
+    code = get_chr_property_list(code, utf, ucp, cb, auto_u32_view(list, MAX_LIST));
     if (code == NULL)
       return FALSE; // Unsupported
 
@@ -765,11 +874,11 @@ compare_opcodes(PCRE2_SPTR code, BOOL utf, BOOL ucp, const compile_block *cb,
     if (base_list[0] == OP_CHAR)
     {
       chr_ptr = base_list + 2;
-      list_ptr = list;
+      list_ptr = list_view;
     }
     else if (list[0] == OP_CHAR)
     {
-      chr_ptr = list + 2;
+      chr_ptr = list_view + 2;
       list_ptr = base_list;
     }
 
@@ -789,12 +898,12 @@ compare_opcodes(PCRE2_SPTR code, BOOL utf, BOOL ucp, const compile_block *cb,
       if (base_list[0] == OP_CLASS)
 #endif
       {
-        set1 = (const uint8_t *)(base_end - base_list[2]);
-        list_ptr = list;
+        set1 = auto_bitset_view(base_end - base_list[2]);
+        list_ptr = list_view;
       }
       else
       {
-        set1 = (const uint8_t *)(code - list[2]);
+        set1 = auto_bitset_view(code - list[2]);
         list_ptr = base_list;
       }
 
@@ -803,12 +912,12 @@ compare_opcodes(PCRE2_SPTR code, BOOL utf, BOOL ucp, const compile_block *cb,
       {
       case OP_CLASS:
       case OP_NCLASS:
-        set2 = (const uint8_t *)((list_ptr == list ? code : base_end) - list_ptr[2]);
+        set2 = auto_bitset_view((list_ptr == list_view ? code : base_end) - list_ptr[2]);
         break;
 
 #ifdef SUPPORT_WIDE_CHARS
       case OP_XCLASS:
-        xclass_flags = (list_ptr == list ? code : base_end) - list_ptr[2] + LINK_SIZE;
+        xclass_flags = (list_ptr == list_view ? code : base_end) - list_ptr[2] + LINK_SIZE;
         if ((*xclass_flags & XCL_HASPROP) != 0)
           return FALSE;
         if ((*xclass_flags & XCL_MAP) == 0)
@@ -820,7 +929,7 @@ compare_opcodes(PCRE2_SPTR code, BOOL utf, BOOL ucp, const compile_block *cb,
           continue;
         }
 
-        set2 = (const uint8_t *)(xclass_flags + 1);
+        set2 = auto_bitset_view(xclass_flags + 1);
         break;
 #endif
 
@@ -828,21 +937,21 @@ compare_opcodes(PCRE2_SPTR code, BOOL utf, BOOL ucp, const compile_block *cb,
         invert_bits = TRUE;
         PCRE2_FALLTHROUGH /* Fall through */
       case OP_DIGIT:
-        set2 = (const uint8_t *)(cb->cbits + cbit_digit);
+        set2 = cbits + cbit_digit;
         break;
 
       case OP_NOT_WHITESPACE:
         invert_bits = TRUE;
         PCRE2_FALLTHROUGH /* Fall through */
       case OP_WHITESPACE:
-        set2 = (const uint8_t *)(cb->cbits + cbit_space);
+        set2 = cbits + cbit_space;
         break;
 
       case OP_NOT_WORDCHAR:
         invert_bits = TRUE;
         PCRE2_FALLTHROUGH /* Fall through */
       case OP_WORDCHAR:
-        set2 = (const uint8_t *)(cb->cbits + cbit_word);
+        set2 = cbits + cbit_word;
         break;
 
       default:
@@ -1044,32 +1153,32 @@ compare_opcodes(PCRE2_SPTR code, BOOL utf, BOOL ucp, const compile_block *cb,
         set. When it is set, \d etc. are converted into OP_(NOT_)PROP codes. */
 
       case OP_DIGIT:
-        if (chr < 256 && (cb->ctypes[chr] & ctype_digit) != 0)
+        if (chr < 256 && (ctypes[chr] & ctype_digit) != 0)
           return FALSE;
         break;
 
       case OP_NOT_DIGIT:
-        if (chr > 255 || (cb->ctypes[chr] & ctype_digit) == 0)
+        if (chr > 255 || (ctypes[chr] & ctype_digit) == 0)
           return FALSE;
         break;
 
       case OP_WHITESPACE:
-        if (chr < 256 && (cb->ctypes[chr] & ctype_space) != 0)
+        if (chr < 256 && (ctypes[chr] & ctype_space) != 0)
           return FALSE;
         break;
 
       case OP_NOT_WHITESPACE:
-        if (chr > 255 || (cb->ctypes[chr] & ctype_space) == 0)
+        if (chr > 255 || (ctypes[chr] & ctype_space) == 0)
           return FALSE;
         break;
 
       case OP_WORDCHAR:
-        if (chr < 255 && (cb->ctypes[chr] & ctype_word) != 0)
+        if (chr < 255 && (ctypes[chr] & ctype_word) != 0)
           return FALSE;
         break;
 
       case OP_NOT_WORDCHAR:
-        if (chr > 255 || (cb->ctypes[chr] & ctype_word) == 0)
+        if (chr > 255 || (ctypes[chr] & ctype_word) == 0)
           return FALSE;
         break;
 
@@ -1155,21 +1264,21 @@ compare_opcodes(PCRE2_SPTR code, BOOL utf, BOOL ucp, const compile_block *cb,
       case OP_CLASS:
         if (chr > 255)
           break;
-        class_bitset = (const uint8_t *)((list_ptr == list ? code : base_end) - list_ptr[2]);
+        class_bitset = auto_bitset_view((list_ptr == list_view ? code : base_end) - list_ptr[2]);
         if ((class_bitset[chr >> 3] & (1u << (chr & 7))) != 0)
           return FALSE;
         break;
 
 #ifdef SUPPORT_WIDE_CHARS
       case OP_XCLASS:
-        if (PRIV(xclass)(chr, (list_ptr == list ? code : base_end) - list_ptr[2] + LINK_SIZE,
+        if (PRIV(xclass)(chr, auto_sptr_single((list_ptr == list_view ? code : base_end) - list_ptr[2] + LINK_SIZE),
                          (const uint8_t *)cb->start_code, utf))
           return FALSE;
         break;
 
       case OP_ECLASS:
-        if (PRIV(eclass)(chr, (list_ptr == list ? code : base_end) - list_ptr[2] + LINK_SIZE,
-                         (list_ptr == list ? code : base_end) - list_ptr[3],
+        if (PRIV(eclass)(chr, auto_sptr_single((list_ptr == list_view ? code : base_end) - list_ptr[2] + LINK_SIZE),
+                         auto_sptr_single((list_ptr == list_view ? code : base_end) - list_ptr[3]),
                          (const uint8_t *)cb->start_code, utf))
           return FALSE;
         break;
@@ -1216,12 +1325,14 @@ Returns:      0 for success
 */
 
 int
-PRIV(auto_possessify)(PCRE2_UCHAR *code, const compile_block *cb)
+PRIV(auto_possessify)(PCRE2_UCHAR *code_single, const compile_block *cb)
 {
+  AUTO_LOCAL_U8_VIEW code = auto_code_view(code_single, cb);
   PCRE2_UCHAR c;
-  PCRE2_SPTR end;
-  PCRE2_UCHAR *repeat_opcode;
+  AUTO_LOCAL_U8_VIEW end;
+  AUTO_LOCAL_U8_VIEW repeat_opcode;
   uint32_t list[MAX_LIST];
+  AUTO_LOCAL_CONST_U32_VIEW list_view = auto_const_u32_view(list, MAX_LIST);
   int rec_limit = 1000; // Was 10,000 but clang+ASAN uses a lot of stack.
   BOOL utf = (cb->external_options & PCRE2_UTF) != 0;
   BOOL ucp = (cb->external_options & PCRE2_UCP) != 0;
@@ -1241,10 +1352,10 @@ PRIV(auto_possessify)(PCRE2_UCHAR *code, const compile_block *cb)
     if (c >= OP_STAR && c <= OP_TYPEPOSUPTO)
     {
       c -= get_repeat_base(c) - OP_STAR;
-      end = (c <= OP_MINUPTO) ? get_chr_property_list(code, utf, ucp, cb->fcc, list) : NULL;
+      end = (c <= OP_MINUPTO) ? get_chr_property_list(code, utf, ucp, cb, auto_u32_view(list, MAX_LIST)) : auto_null_u8();
       list[1] = c == OP_STAR || c == OP_PLUS || c == OP_QUERY || c == OP_UPTO;
 
-      if (end != NULL && compare_opcodes(end, utf, ucp, cb, list, end, &rec_limit))
+      if (end != NULL && compare_opcodes(end, utf, ucp, cb, list_view, end, &rec_limit))
       {
         switch (c)
         {
@@ -1305,10 +1416,10 @@ PRIV(auto_possessify)(PCRE2_UCHAR *code, const compile_block *cb)
         -fanalyzer notes that a NULL return is possible, and grumbles. Hence we
         put in a check. */
 
-        end = get_chr_property_list(code, utf, ucp, cb->fcc, list);
+        end = get_chr_property_list(code, utf, ucp, cb, auto_u32_view(list, MAX_LIST));
         list[1] = (c & 1) == 0;
 
-        if (end != NULL && compare_opcodes(end, utf, ucp, cb, list, end, &rec_limit))
+        if (end != NULL && compare_opcodes(end, utf, ucp, cb, list_view, end, &rec_limit))
         {
           switch (c)
           {

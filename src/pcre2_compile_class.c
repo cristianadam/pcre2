@@ -41,6 +41,344 @@ POSSIBILITY OF SUCH DAMAGE.
 
 #include "pcre2_compile.h"
 
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+extern const uint8_t PRIV(OP_lengths)[173];
+extern const uint8_t PRIV(default_tables)[TABLES_LENGTH];
+extern const uint32_t PRIV(hspace_list)[20];
+extern const uint32_t PRIV(vspace_list)[8];
+extern const ucd_record PRIV(ucd_records)[1563];
+extern const uint16_t PRIV(ucd_stage1)[8704];
+extern const uint16_t PRIV(ucd_stage2)[40192];
+extern const uint32_t PRIV(ucd_script_sets)[476];
+extern const uint32_t PRIV(ucd_boolprop_sets)[382];
+extern const uint32_t PRIV(ucd_caseless_sets)[118];
+extern const uint32_t PRIV(ucd_nocase_ranges)[84];
+extern const uint32_t PRIV(ucp_gentype)[30];
+extern const int PRIV(posix_class_maps)[42];
+typedef uint32_t *CLASS_LOCAL_U32_VIEW __bidi_indexable;
+typedef uint32_t * _Nullable CLASS_LOCAL_U32_NULL_VIEW __bidi_indexable;
+typedef const uint32_t *CLASS_LOCAL_CONST_U32_VIEW __bidi_indexable;
+typedef uint8_t *CLASS_LOCAL_U8_VIEW __bidi_indexable;
+typedef uint8_t *CLASS_LOCAL_U8_SINGLE __single;
+typedef PCRE2_UCHAR *CLASS_LOCAL_CODE_VIEW __bidi_indexable;
+typedef PCRE2_UCHAR *CLASS_LOCAL_CODE_SINGLE __single;
+typedef uint16_t *CLASS_LOCAL_U16_VIEW __bidi_indexable;
+typedef class_ranges *CLASS_LOCAL_RANGES_SINGLE __single;
+typedef const uint8_t *CLASS_LOCAL_C8_VIEW __bidi_indexable;
+typedef PCRE2_SPTR CLASS_LOCAL_SPTR_VIEW __bidi_indexable;
+typedef uint32_t *CLASS_LOCAL_UNSAFE_U32 __unsafe_indexable;
+typedef uint8_t *CLASS_LOCAL_UNSAFE_U8 __unsafe_indexable;
+typedef PCRE2_UCHAR *CLASS_LOCAL_UNSAFE_PCU __unsafe_indexable;
+#  define CLASS_LOCAL_UNSAFE __unsafe
+#  define CLASS_LOCAL_NULLABLE _Nullable
+#else
+typedef uint32_t *CLASS_LOCAL_U32_VIEW;
+typedef uint32_t *CLASS_LOCAL_U32_NULL_VIEW;
+typedef const uint32_t *CLASS_LOCAL_CONST_U32_VIEW;
+typedef uint8_t *CLASS_LOCAL_U8_VIEW;
+typedef uint8_t *CLASS_LOCAL_U8_SINGLE;
+typedef PCRE2_UCHAR *CLASS_LOCAL_CODE_VIEW;
+typedef PCRE2_UCHAR *CLASS_LOCAL_CODE_SINGLE;
+typedef uint16_t *CLASS_LOCAL_U16_VIEW;
+typedef class_ranges *CLASS_LOCAL_RANGES_SINGLE;
+typedef const uint8_t *CLASS_LOCAL_C8_VIEW;
+typedef PCRE2_SPTR CLASS_LOCAL_SPTR_VIEW;
+typedef uint32_t *CLASS_LOCAL_UNSAFE_U32;
+typedef uint8_t *CLASS_LOCAL_UNSAFE_U8;
+typedef PCRE2_UCHAR *CLASS_LOCAL_UNSAFE_PCU;
+#  define CLASS_LOCAL_UNSAFE
+#  define CLASS_LOCAL_NULLABLE
+#endif
+
+CLASS_LOCAL_UNSAFE static CLASS_LOCAL_U32_VIEW
+class_u32_view(uint32_t *p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(uint32_t *, p, count * sizeof(*p));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+CLASS_LOCAL_UNSAFE static CLASS_LOCAL_U32_NULL_VIEW
+class_u32_null_view(uint32_t *CLASS_LOCAL_NULLABLE p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(uint32_t *, p, count * sizeof(*p));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+CLASS_LOCAL_UNSAFE static CLASS_LOCAL_CONST_U32_VIEW
+class_const_u32_view(const uint32_t *p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(const uint32_t *, p, count * sizeof(*p));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+CLASS_LOCAL_UNSAFE static CLASS_LOCAL_U8_VIEW
+class_u8_view(uint8_t *p, size_t length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(uint8_t *, p, length);
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+CLASS_LOCAL_UNSAFE static CLASS_LOCAL_C8_VIEW
+class_c8_view(const uint8_t *p, size_t length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(const uint8_t *, p, length);
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+CLASS_LOCAL_UNSAFE static CLASS_LOCAL_SPTR_VIEW
+class_sptr_view(PCRE2_SPTR p, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, p, length * sizeof(*p));
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+CLASS_LOCAL_UNSAFE static CLASS_LOCAL_CODE_VIEW
+class_pcu_view(PCRE2_UCHAR *p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_UCHAR *, p, count * sizeof(*p));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+CLASS_LOCAL_UNSAFE static CLASS_LOCAL_CODE_VIEW
+class_code_view(PCRE2_UCHAR *p, const compile_block *cb)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  CLASS_LOCAL_UNSAFE_PCU q = (CLASS_LOCAL_UNSAFE_PCU)p;
+  CLASS_LOCAL_UNSAFE_PCU workspace = (CLASS_LOCAL_UNSAFE_PCU)cb->start_workspace;
+  CLASS_LOCAL_UNSAFE_PCU base = workspace;
+  size_t size = cb->workspace_size;
+  if (cb->start_code != cb->start_workspace)
+  {
+    base = (CLASS_LOCAL_UNSAFE_PCU)cb->start_code;
+    size = (size_t)((CLASS_LOCAL_UNSAFE_PCU)cb->end_code - base);
+  }
+  size_t offset = (size_t)(q - base);
+  return __unsafe_forge_bidi_indexable(PCRE2_UCHAR *, base, size * sizeof(*q)) + offset;
+#else
+  (void)cb;
+  return p;
+#endif
+}
+
+CLASS_LOCAL_UNSAFE static PCRE2_UCHAR *
+class_code_single(CLASS_LOCAL_CODE_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_UCHAR *, p);
+#else
+  return p;
+#endif
+}
+
+CLASS_LOCAL_UNSAFE static uint8_t *
+class_u8_single(CLASS_LOCAL_U8_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(uint8_t *, p);
+#else
+  return p;
+#endif
+}
+
+CLASS_LOCAL_UNSAFE static CLASS_LOCAL_RANGES_SINGLE
+class_ranges_from_compile_data(const compile_data *CLASS_LOCAL_NULLABLE p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(class_ranges *, p);
+#else
+  return (CLASS_LOCAL_RANGES_SINGLE)p;
+#endif
+}
+
+CLASS_LOCAL_UNSAFE static CLASS_LOCAL_U8_VIEW
+class_ranges_bytes_at(CLASS_LOCAL_RANGES_SINGLE cranges, size_t offset, size_t length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  CLASS_LOCAL_UNSAFE_U8 p = (CLASS_LOCAL_UNSAFE_U8)cranges;
+  p += offset;
+  return __unsafe_forge_bidi_indexable(uint8_t *, p, length);
+#else
+  (void)length;
+  return (uint8_t *)cranges + offset;
+#endif
+}
+
+CLASS_LOCAL_UNSAFE static CLASS_LOCAL_U8_VIEW
+class_start_code_data(const compile_block *cb, size_t offset)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  CLASS_LOCAL_UNSAFE_U8 start = (CLASS_LOCAL_UNSAFE_U8)cb->start_code;
+  CLASS_LOCAL_UNSAFE_U8 p = start - offset - 2;
+  CLASS_LOCAL_UNSAFE_U8 workspace = (CLASS_LOCAL_UNSAFE_U8)cb->start_workspace;
+  CLASS_LOCAL_UNSAFE_U8 end = (cb->start_code == cb->start_workspace)
+                                  ? workspace + cb->workspace_size * sizeof(PCRE2_UCHAR)
+                                  : (CLASS_LOCAL_UNSAFE_U8)cb->end_code;
+  return __unsafe_forge_bidi_indexable(uint8_t *, p, (size_t)(end - p));
+#else
+  return (uint8_t *)cb->start_code - offset - 2;
+#endif
+}
+
+CLASS_LOCAL_UNSAFE static CLASS_LOCAL_CODE_VIEW
+eclass_code_view(eclass_op_info *info, size_t extra)
+{
+  return class_pcu_view(info->code_start, info->length + extra);
+}
+
+/* Binary folding can move a complete RHS operand over a shorter LHS operand.
+Use the code allocation's extent for emission, rather than just the LHS
+operand's extent.  Length-only passes have no code cursor and retain the
+operand view used by the other folding operations. */
+CLASS_LOCAL_UNSAFE static CLASS_LOCAL_CODE_VIEW
+eclass_code_view_for_binary(eclass_op_info *info, const compile_block *cb, PCRE2_SIZE *lengthptr)
+{
+  if (lengthptr != NULL)
+    return eclass_code_view(info, 1);
+  return class_code_view(info->code_start, cb);
+}
+
+CLASS_LOCAL_UNSAFE static CLASS_LOCAL_U8_VIEW
+class_code_bytes_at(CLASS_LOCAL_CODE_VIEW p, size_t offset, size_t bytes)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  CLASS_LOCAL_UNSAFE_PCU q = (CLASS_LOCAL_UNSAFE_PCU)p;
+  return __unsafe_forge_bidi_indexable(uint8_t *, (uint8_t *)q + offset, bytes);
+#else
+  (void)bytes;
+  return (CLASS_LOCAL_U8_VIEW)((uint8_t *)p + offset);
+#endif
+}
+
+CLASS_LOCAL_UNSAFE static CLASS_LOCAL_U32_VIEW
+class_parsed_view(uint32_t *p, const compile_block *cb)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  CLASS_LOCAL_UNSAFE_U32 q = (CLASS_LOCAL_UNSAFE_U32)p;
+  CLASS_LOCAL_UNSAFE_U32 base = (CLASS_LOCAL_UNSAFE_U32)cb->parsed_pattern;
+  CLASS_LOCAL_UNSAFE_U32 end = (CLASS_LOCAL_UNSAFE_U32)cb->parsed_pattern_end;
+  size_t offset = (size_t)(q - base);
+  return __unsafe_forge_bidi_indexable(uint32_t *, base,
+                                       (size_t)(end - base) * sizeof(*q)) + offset;
+#else
+  (void)cb;
+  return p;
+#endif
+}
+
+CLASS_LOCAL_UNSAFE static CLASS_LOCAL_U8_VIEW
+class_u8_from_u32(CLASS_LOCAL_U32_VIEW p, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(uint8_t *, p, count * sizeof(uint32_t));
+#else
+  (void)count;
+  return (uint8_t *)p;
+#endif
+}
+
+static void
+class_write16(CLASS_LOCAL_U8_VIEW *p, uint16_t value)
+{
+  *p -= 2;
+  memcpy(*p, &value, sizeof(value));
+}
+
+static void
+class_write32(CLASS_LOCAL_U8_VIEW *p, uint32_t value)
+{
+  *p -= 4;
+  memcpy(*p, &value, sizeof(value));
+}
+
+CLASS_LOCAL_UNSAFE static CLASS_LOCAL_RANGES_SINGLE
+class_ranges_allocation(void *p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(class_ranges *, p);
+#else
+  return (CLASS_LOCAL_RANGES_SINGLE)p;
+#endif
+}
+
+CLASS_LOCAL_UNSAFE static void *
+class_ranges_void(CLASS_LOCAL_RANGES_SINGLE p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(void *, p);
+#else
+  return p;
+#endif
+}
+
+CLASS_LOCAL_UNSAFE static CLASS_LOCAL_RANGES_SINGLE
+class_null_ranges(void)
+{
+  return NULL;
+}
+
+CLASS_LOCAL_UNSAFE static CLASS_LOCAL_U32_VIEW
+class_ranges_buffer(CLASS_LOCAL_RANGES_SINGLE cranges, size_t count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  CLASS_LOCAL_UNSAFE_U8 p = (CLASS_LOCAL_UNSAFE_U8)cranges;
+  p += sizeof(class_ranges);
+  return __unsafe_forge_bidi_indexable(uint32_t *, p, count * sizeof(uint32_t));
+#else
+  (void)count;
+  return (uint32_t *)(cranges + 1);
+#endif
+}
+
+CLASS_LOCAL_UNSAFE static uint32_t *
+class_u32_single(CLASS_LOCAL_U32_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(uint32_t *, p);
+#else
+  return p;
+#endif
+}
+
+CLASS_LOCAL_UNSAFE static CLASS_LOCAL_U32_NULL_VIEW
+class_null_u32_view(void)
+{
+  return NULL;
+}
+
+CLASS_LOCAL_UNSAFE static uint32_t *
+class_null_u32(void)
+{
+  return NULL;
+}
+
 
 
 typedef struct {
@@ -85,7 +423,7 @@ b) none of the cases here:
 /* Heapsort algorithm. */
 
 static void
-do_heapify(uint32_t *buffer, size_t size, size_t i)
+do_heapify(CLASS_LOCAL_U32_VIEW buffer, size_t size, size_t i)
 {
   size_t max;
   size_t left;
@@ -126,27 +464,28 @@ do_heapify(uint32_t *buffer, size_t size, size_t i)
 /* Get the range of nocase characters which includes the
 'c' character passed as argument, or directly follows 'c'. */
 
-static const uint32_t *
+static CLASS_LOCAL_CONST_U32_VIEW
 get_nocase_range(uint32_t c)
 {
+  CLASS_LOCAL_CONST_U32_VIEW ranges = class_const_u32_view(PRIV(ucd_nocase_ranges), 84);
   uint32_t left = 0;
   uint32_t right = PRIV(ucd_nocase_ranges_size);
   uint32_t middle;
 
   if (c > MAX_UTF_CODE_POINT)
-    return PRIV(ucd_nocase_ranges) + right;
+    return ranges + right;
 
   while (TRUE)
   {
     /* Range end of the middle element. */
     middle = ((left + right) >> 1) | 0x1;
 
-    if (PRIV(ucd_nocase_ranges)[middle] <= c)
+    if (ranges[middle] <= c)
       left = middle + 1;
-    else if (middle > 1 && PRIV(ucd_nocase_ranges)[middle - 2] > c)
+    else if (middle > 1 && ranges[middle - 2] > c)
       right = middle - 1;
     else
-      return PRIV(ucd_nocase_ranges) + (middle - 1);
+      return ranges + (middle - 1);
   }
 }
 
@@ -154,15 +493,15 @@ get_nocase_range(uint32_t c)
 Create ranges from these characters, and append them to the buffer argument. */
 
 static size_t
-utf_caseless_extend(uint32_t start, uint32_t end, uint32_t options, uint32_t *buffer)
+utf_caseless_extend(uint32_t start, uint32_t end, uint32_t options, CLASS_LOCAL_U32_NULL_VIEW buffer)
 {
   uint32_t new_start = start;
   uint32_t new_end = end;
   uint32_t c = start;
-  const uint32_t *list;
+  CLASS_LOCAL_CONST_U32_VIEW list;
   uint32_t tmp[3];
   size_t result = 2;
-  const uint32_t *skip_range = get_nocase_range(c);
+  CLASS_LOCAL_CONST_U32_VIEW skip_range = get_nocase_range(c);
   uint32_t skip_start = skip_range[0];
 
 #if PCRE2_CODE_UNIT_WIDTH == 8
@@ -202,12 +541,12 @@ utf_caseless_extend(uint32_t start, uint32_t end, uint32_t options, uint32_t *bu
 
     if (co != 0)
     {
-      list = PRIV(ucd_caseless_sets) + co;
+      list = class_const_u32_view(PRIV(ucd_caseless_sets), 118) + co;
     }
     else
     {
       co = UCD_OTHERCASE(c);
-      list = tmp;
+      list = class_const_u32_view(tmp, 3);
       tmp[0] = c;
       tmp[1] = NOTACHAR;
 
@@ -275,9 +614,9 @@ utf_caseless_extend(uint32_t start, uint32_t end, uint32_t options, uint32_t *bu
 /* Add a character list to a buffer. */
 
 static size_t
-append_char_list(const uint32_t *p, uint32_t *buffer)
+append_char_list(CLASS_LOCAL_CONST_U32_VIEW p, CLASS_LOCAL_U32_NULL_VIEW buffer)
 {
-  const uint32_t *n;
+  CLASS_LOCAL_CONST_U32_VIEW n;
   size_t result = 0;
 
   while (*p != NOTACHAR)
@@ -320,9 +659,9 @@ get_highest_char(uint32_t options)
 
 /* Add a negated character list to a buffer. */
 static size_t
-append_negated_char_list(const uint32_t *p, uint32_t options, uint32_t *buffer)
+append_negated_char_list(CLASS_LOCAL_CONST_U32_VIEW p, uint32_t options, CLASS_LOCAL_U32_NULL_VIEW buffer)
 {
-  const uint32_t *n;
+  CLASS_LOCAL_CONST_U32_VIEW n;
   uint32_t start = 0;
   size_t result = 2;
 
@@ -359,11 +698,11 @@ append_negated_char_list(const uint32_t *p, uint32_t options, uint32_t *buffer)
   return result;
 }
 
-static uint32_t *
-append_non_ascii_range(uint32_t options, uint32_t *buffer)
+static CLASS_LOCAL_U32_NULL_VIEW
+append_non_ascii_range(uint32_t options, CLASS_LOCAL_U32_NULL_VIEW buffer)
 {
   if (buffer == NULL)
-    return NULL;
+    return class_null_u32_view();
 
   buffer[0] = 0x100;
   buffer[1] = get_highest_char(options);
@@ -371,7 +710,7 @@ append_non_ascii_range(uint32_t options, uint32_t *buffer)
 }
 
 static size_t
-parse_class(uint32_t *ptr, uint32_t options, uint32_t *buffer)
+parse_class(CLASS_LOCAL_U32_VIEW ptr, uint32_t options, CLASS_LOCAL_U32_NULL_VIEW buffer)
 {
   size_t total_size = 0;
   size_t size;
@@ -410,28 +749,28 @@ parse_class(uint32_t *ptr, uint32_t options, uint32_t *buffer)
         break;
 
       case ESC_h:
-        size = append_char_list(PRIV(hspace_list), buffer);
+        size = append_char_list(class_const_u32_view(PRIV(hspace_list), 20), buffer);
         total_size += size;
         if (buffer != NULL)
           buffer += size;
         break;
 
       case ESC_H:
-        size = append_negated_char_list(PRIV(hspace_list), options, buffer);
+        size = append_negated_char_list(class_const_u32_view(PRIV(hspace_list), 20), options, buffer);
         total_size += size;
         if (buffer != NULL)
           buffer += size;
         break;
 
       case ESC_v:
-        size = append_char_list(PRIV(vspace_list), buffer);
+        size = append_char_list(class_const_u32_view(PRIV(vspace_list), 8), buffer);
         total_size += size;
         if (buffer != NULL)
           buffer += size;
         break;
 
       case ESC_V:
-        size = append_negated_char_list(PRIV(vspace_list), options, buffer);
+        size = append_negated_char_list(class_const_u32_view(PRIV(vspace_list), 8), options, buffer);
         total_size += size;
         if (buffer != NULL)
           buffer += size;
@@ -493,7 +832,8 @@ parse_class(uint32_t *ptr, uint32_t options, uint32_t *buffer)
 #ifdef SUPPORT_UNICODE
     if (options & PARSE_CLASS_CASELESS_UTF)
     {
-      size = utf_caseless_extend(start_char, *ptr++, options, buffer);
+      size = utf_caseless_extend(start_char, *ptr, options, buffer);
+      ptr++;
       if (buffer != NULL)
         buffer += size;
       total_size += size;
@@ -536,18 +876,20 @@ static const uint32_t char_list_starts[] = {
 };
 
 static class_ranges *
-compile_optimize_class(uint32_t *start_ptr, uint32_t options, uint32_t xoptions, int *errorcodeptr,
+compile_optimize_class(uint32_t *start_ptr_single, uint32_t options, uint32_t xoptions, int *errorcodeptr,
                        compile_block *cb)
 {
-  class_ranges *cranges;
-  uint32_t *ptr;
-  uint32_t *buffer;
-  uint32_t *dst;
+  CLASS_LOCAL_U32_VIEW start_ptr = class_parsed_view(start_ptr_single, cb);
+  CLASS_LOCAL_RANGES_SINGLE cranges;
+  CLASS_LOCAL_U32_VIEW buffer;
+  CLASS_LOCAL_U32_VIEW ptr;
+  CLASS_LOCAL_U32_VIEW dst;
   uint32_t class_options = 0;
   size_t range_list_size = 0, total_size, i;
   uint32_t tmp1, tmp2;
-  const uint32_t *char_list_next;
-  uint16_t *next_char;
+  CLASS_LOCAL_CONST_U32_VIEW char_list_next;
+  CLASS_LOCAL_U8_VIEW next_char;
+  CLASS_LOCAL_U8_VIEW buffer_bytes;
   uint32_t char_list_start, char_list_end;
   uint32_t range_start, range_end;
 
@@ -570,7 +912,7 @@ compile_optimize_class(uint32_t *start_ptr, uint32_t options, uint32_t xoptions,
 
   /* Compute required space for the range. */
 
-  range_list_size = parse_class(start_ptr, class_options, NULL);
+  range_list_size = parse_class(start_ptr, class_options, class_null_u32_view());
   PCRE2_ASSERT((range_list_size & 0x1) == 0);
 
   /* Allocate buffer. The total_size also represents the end of the buffer. */
@@ -580,20 +922,20 @@ compile_optimize_class(uint32_t *start_ptr, uint32_t options, uint32_t xoptions,
   {
     *errorcodeptr = ERR20;
     cb->erroroffset = 0;
-    return NULL;
+    return class_null_ranges();
   }
 
-  cranges = cb->cx->memctl.malloc(sizeof(class_ranges) + total_size * sizeof(uint32_t),
-                                  cb->cx->memctl.memory_data);
+  cranges = class_ranges_allocation(cb->cx->memctl.malloc(sizeof(class_ranges) + total_size * sizeof(uint32_t),
+                                  cb->cx->memctl.memory_data));
 
   if (cranges == NULL)
   {
     *errorcodeptr = ERR21;
     cb->erroroffset = 0;
-    return NULL;
+    return class_null_ranges();
   }
 
-  cranges->header.next = NULL;
+  memset(&cranges->header.next, 0, sizeof(cranges->header.next));
 #ifdef PCRE2_DEBUG
   cranges->header.type = CDATA_CRANGE;
 #endif
@@ -605,7 +947,7 @@ compile_optimize_class(uint32_t *start_ptr, uint32_t options, uint32_t xoptions,
   if (range_list_size == 0)
     return cranges;
 
-  buffer = (uint32_t *)(cranges + 1);
+  buffer = class_ranges_buffer(cranges, total_size);
   parse_class(start_ptr, class_options, buffer);
 
   /* Using <= instead of == to help static analysis. */
@@ -680,7 +1022,7 @@ compile_optimize_class(uint32_t *start_ptr, uint32_t options, uint32_t xoptions,
 
   /* Compute character lists structures. */
 
-  char_list_next = char_list_starts;
+  char_list_next = class_const_u32_view(char_list_starts, sizeof(char_list_starts) / sizeof(uint32_t));
   char_list_start = *char_list_next++;
 #if PCRE2_CODE_UNIT_WIDTH == 32
   char_list_end = XCL_CHAR_LIST_HIGH_32_END;
@@ -689,7 +1031,8 @@ compile_optimize_class(uint32_t *start_ptr, uint32_t options, uint32_t xoptions,
 #else
   char_list_end = XCL_CHAR_LIST_HIGH_16_END;
 #endif
-  next_char = (uint16_t *)(buffer + total_size);
+  buffer_bytes = class_u8_from_u32(buffer, total_size);
+  next_char = buffer_bytes + total_size * sizeof(uint32_t);
 
   tmp1 = 0;
   tmp2 = ((sizeof(char_list_starts) / sizeof(uint32_t)) - 1) * XCL_TYPE_BIT_LEN;
@@ -704,12 +1047,10 @@ compile_optimize_class(uint32_t *start_ptr, uint32_t options, uint32_t xoptions,
       if (range_start == range_end || range_end < char_list_end)
       {
         tmp1++;
-        next_char--;
-
         if (char_list_start < XCL_CHAR_LIST_LOW_32_START)
-          *next_char = (uint16_t)((range_end << XCL_CHAR_SHIFT) | XCL_CHAR_END);
+          class_write16(&next_char, (uint16_t)((range_end << XCL_CHAR_SHIFT) | XCL_CHAR_END));
         else
-          *(uint32_t *)(--next_char) = (range_end << XCL_CHAR_SHIFT) | XCL_CHAR_END;
+          class_write32(&next_char, (range_end << XCL_CHAR_SHIFT) | XCL_CHAR_END);
       }
 
       if (range_start < range_end)
@@ -717,12 +1058,10 @@ compile_optimize_class(uint32_t *start_ptr, uint32_t options, uint32_t xoptions,
         if (range_start > char_list_start)
         {
           tmp1++;
-          next_char--;
-
           if (char_list_start < XCL_CHAR_LIST_LOW_32_START)
-            *next_char = (uint16_t)(range_start << XCL_CHAR_SHIFT);
+            class_write16(&next_char, (uint16_t)(range_start << XCL_CHAR_SHIFT));
           else
-            *(uint32_t *)(--next_char) = (range_start << XCL_CHAR_SHIFT);
+            class_write32(&next_char, (range_start << XCL_CHAR_SHIFT));
         }
         else
         {
@@ -730,7 +1069,7 @@ compile_optimize_class(uint32_t *start_ptr, uint32_t options, uint32_t xoptions,
         }
       }
 
-      PCRE2_ASSERT((uint32_t *)next_char >= dst + 2);
+      PCRE2_ASSERT((uintptr_t)next_char >= (uintptr_t)(dst + 2));
 
       if (dst > buffer)
       {
@@ -751,14 +1090,12 @@ compile_optimize_class(uint32_t *start_ptr, uint32_t options, uint32_t xoptions,
       if (range_end < char_list_end)
       {
         tmp1++;
-        next_char--;
-
         if (char_list_start < XCL_CHAR_LIST_LOW_32_START)
-          *next_char = (uint16_t)((range_end << XCL_CHAR_SHIFT) | XCL_CHAR_END);
+          class_write16(&next_char, (uint16_t)((range_end << XCL_CHAR_SHIFT) | XCL_CHAR_END));
         else
-          *(uint32_t *)(--next_char) = (range_end << XCL_CHAR_SHIFT) | XCL_CHAR_END;
+          class_write32(&next_char, (range_end << XCL_CHAR_SHIFT) | XCL_CHAR_END);
 
-        PCRE2_ASSERT((uint32_t *)next_char >= dst + 2);
+        PCRE2_ASSERT((uintptr_t)next_char >= (uintptr_t)(dst + 2));
       }
 
       cranges->char_lists_types |= XCL_BEGIN_WITH_RANGE << tmp2;
@@ -767,12 +1104,10 @@ compile_optimize_class(uint32_t *start_ptr, uint32_t options, uint32_t xoptions,
     if (tmp1 >= XCL_ITEM_COUNT_MASK)
     {
       cranges->char_lists_types |= XCL_ITEM_COUNT_MASK << tmp2;
-      next_char--;
-
       if (char_list_start < XCL_CHAR_LIST_LOW_32_START)
-        *next_char = (uint16_t)tmp1;
+        class_write16(&next_char, (uint16_t)tmp1);
       else
-        *(uint32_t *)(--next_char) = tmp1;
+        class_write32(&next_char, tmp1);
     }
     else
     {
@@ -794,10 +1129,10 @@ compile_optimize_class(uint32_t *start_ptr, uint32_t options, uint32_t xoptions,
 
   if (dst[0] < XCL_CHAR_LIST_LOW_16_START)
     dst += 2;
-  PCRE2_ASSERT((uint16_t *)dst <= next_char);
+  PCRE2_ASSERT((uintptr_t)dst <= (uintptr_t)next_char);
 
-  cranges->char_lists_size = (size_t)((uint8_t *)(buffer + total_size) - (uint8_t *)next_char);
-  cranges->char_lists_start = (size_t)((uint8_t *)next_char - (uint8_t *)buffer);
+  cranges->char_lists_size = (size_t)((buffer_bytes + total_size * sizeof(uint32_t)) - next_char);
+  cranges->char_lists_start = (size_t)(next_char - buffer_bytes);
   cranges->range_list_size = (uint16_t)(dst - buffer);
   return cranges;
 }
@@ -807,8 +1142,10 @@ compile_optimize_class(uint32_t *start_ptr, uint32_t options, uint32_t xoptions,
 #ifdef SUPPORT_UNICODE
 
 void
-PRIV(update_classbits)(uint32_t ptype, uint32_t pdata, BOOL negated, uint8_t *classbits)
+PRIV(update_classbits)(uint32_t ptype, uint32_t pdata, BOOL negated, uint8_t *classbits_single)
 {
+  CLASS_LOCAL_U8_VIEW classbits = class_u8_view(classbits_single, 32);
+  CLASS_LOCAL_CONST_U32_VIEW boolprop_sets = class_const_u32_view(PRIV(ucd_boolprop_sets), 382);
   /* Update PRIV(xclass) when this function is changed. */
   int c, chartype;
   const ucd_record *prop;
@@ -889,7 +1226,7 @@ PRIV(update_classbits)(uint32_t ptype, uint32_t pdata, BOOL negated, uint8_t *cl
       break;
 
     case PT_BOOL:
-      set_bit = MAPBIT(PRIV(ucd_boolprop_sets) + UCD_BPROPS_PROP(prop), pdata) != 0;
+      set_bit = MAPBIT(boolprop_sets + UCD_BPROPS_PROP(prop), pdata) != 0;
       break;
 
     case PT_PXGRAPH:
@@ -969,7 +1306,8 @@ Returns:        cb->classbits is updated
 static void
 add_to_class(uint32_t options, uint32_t xoptions, compile_block *cb, uint32_t start, uint32_t end)
 {
-  uint8_t *classbits = cb->classbits.classbits;
+  CLASS_LOCAL_U8_VIEW classbits = class_u8_view(cb->classbits.classbits, 32);
+  CLASS_LOCAL_C8_VIEW fcc = class_c8_view(cb->fcc, TABLES_LENGTH - fcc_offset);
   uint32_t c, byte_start, byte_end;
   uint32_t classbits_end = (end <= 0xff ? end : 0xff);
 
@@ -1000,7 +1338,7 @@ add_to_class(uint32_t options, uint32_t xoptions, compile_block *cb, uint32_t st
         {
           if (turkish_i && UCD_ANY_I(c))
             continue;
-          SETBIT(classbits, cb->fcc[c]);
+          SETBIT(classbits, fcc[c]);
         }
       }
 
@@ -1022,7 +1360,7 @@ add_to_class(uint32_t options, uint32_t xoptions, compile_block *cb, uint32_t st
     /* Not UTF mode */
     {
       for (c = start; c <= classbits_end; c++)
-        SETBIT(classbits, cb->fcc[c]);
+        SETBIT(classbits, fcc[c]);
     }
   }
 
@@ -1074,7 +1412,7 @@ Returns:        cb->classbits is updated
 */
 
 static void
-add_list_to_class(uint32_t options, uint32_t xoptions, compile_block *cb, const uint32_t *p)
+add_list_to_class(uint32_t options, uint32_t xoptions, compile_block *cb, CLASS_LOCAL_CONST_U32_VIEW p)
 {
   while (p[0] < 256)
   {
@@ -1107,7 +1445,7 @@ Returns:        cb->classbits is updated
 */
 
 static void
-add_not_list_to_class(uint32_t options, uint32_t xoptions, compile_block *cb, const uint32_t *p)
+add_not_list_to_class(uint32_t options, uint32_t xoptions, compile_block *cb, CLASS_LOCAL_CONST_U32_VIEW p)
 {
   if (p[0] > 0)
     add_to_class(options, xoptions, cb, 0, p[0] - 1);
@@ -1131,17 +1469,18 @@ add_not_list_to_class(uint32_t options, uint32_t xoptions, compile_block *cb, co
 become a single OP_CLASS OP_NCLASS, OP_XCLASS, or OP_ALLANY. */
 
 uint32_t *
-PRIV(compile_class_not_nested)(uint32_t options, uint32_t xoptions, uint32_t *start_ptr,
+PRIV(compile_class_not_nested)(uint32_t options, uint32_t xoptions, uint32_t *start_ptr_single,
                                PCRE2_UCHAR **pcode, BOOL negate_class, BOOL *has_bitmap,
                                int *errorcodeptr, compile_block *cb, PCRE2_SIZE *lengthptr)
 {
-  uint32_t *pptr = start_ptr;
-  PCRE2_UCHAR *code = *pcode;
+  CLASS_LOCAL_U32_VIEW pptr = class_parsed_view(start_ptr_single, cb);
+  CLASS_LOCAL_CODE_VIEW code = class_code_view(*pcode, cb);
   BOOL should_flip_negation;
-  const uint8_t *cbits = cb->cbits;
+  CLASS_LOCAL_C8_VIEW cbits = class_c8_view(cb->cbits, TABLES_LENGTH - cbits_offset);
+  CLASS_LOCAL_C8_VIEW ctypes = class_c8_view(cb->ctypes, TABLES_LENGTH - ctypes_offset);
   /* Some functions such as add_to_class() or eclass processing
   expects that the bitset is stored in cb->classbits.classbits. */
-  uint8_t *const classbits = cb->classbits.classbits;
+  CLASS_LOCAL_U8_VIEW classbits = class_u8_view(cb->classbits.classbits, 32);
 
 #ifdef SUPPORT_UNICODE
   BOOL utf = (options & PCRE2_UTF) != 0;
@@ -1153,8 +1492,8 @@ PRIV(compile_class_not_nested)(uint32_t options, uint32_t xoptions, uint32_t *st
 
 #ifdef SUPPORT_WIDE_CHARS
   uint32_t xclass_props;
-  PCRE2_UCHAR *class_uchardata;
-  class_ranges *cranges;
+  CLASS_LOCAL_CODE_VIEW class_uchardata;
+  CLASS_LOCAL_RANGES_SINGLE cranges;
 #else
   (void)has_bitmap;   // Avoid compiler warning.
   (void)errorcodeptr; // Avoid compiler warning.
@@ -1175,17 +1514,17 @@ PRIV(compile_class_not_nested)(uint32_t options, uint32_t xoptions, uint32_t *st
   xclass_props = 0;
 
 #if PCRE2_CODE_UNIT_WIDTH == 8
-  cranges = NULL;
+  cranges = class_null_ranges();
 
   if (utf)
 #endif
   {
     if (lengthptr != NULL)
     {
-      cranges = compile_optimize_class(pptr, options, xoptions, errorcodeptr, cb);
+      cranges = compile_optimize_class(class_u32_single(pptr), options, xoptions, errorcodeptr, cb);
 
       if (cranges == NULL)
-        return NULL;
+        return class_null_u32();
 
       /* Caching the pre-processed character ranges. */
       if (cb->last_data != NULL)
@@ -1198,14 +1537,14 @@ PRIV(compile_class_not_nested)(uint32_t options, uint32_t xoptions, uint32_t *st
     else
     {
       /* Reuse the pre-processed character ranges. */
-      cranges = (class_ranges *)cb->first_data;
+      cranges = class_ranges_from_compile_data(cb->first_data);
       PCRE2_ASSERT(cranges != NULL && cranges->header.type == CDATA_CRANGE);
       cb->first_data = cranges->header.next;
     }
 
     if (cranges->range_list_size > 0)
     {
-      const uint32_t *ranges = (const uint32_t *)(cranges + 1);
+      CLASS_LOCAL_CONST_U32_VIEW ranges = class_ranges_buffer(cranges, cranges->range_list_size);
 
       if (ranges[0] <= 255)
         xclass_props |= XCLASS_HAS_8BIT_CHARS;
@@ -1278,7 +1617,7 @@ PRIV(compile_class_not_nested)(uint32_t options, uint32_t xoptions, uint32_t *st
                   : (posix_class == PC_PRINT) ? PT_PXPRINT
                                               : PT_PXPUNCT;
 
-          PRIV(update_classbits)(ptype, 0, local_negate, classbits);
+          PRIV(update_classbits)(ptype, 0, local_negate, class_u8_single(classbits));
 
           if ((xclass_props & XCLASS_HIGH_ANY) == 0)
           {
@@ -1463,7 +1802,7 @@ PRIV(compile_class_not_nested)(uint32_t options, uint32_t xoptions, uint32_t *st
         if (cranges != NULL)
           break;
 #endif
-        add_list_to_class(options & ~PCRE2_CASELESS, xoptions, cb, PRIV(hspace_list));
+        add_list_to_class(options & ~PCRE2_CASELESS, xoptions, cb, class_const_u32_view(PRIV(hspace_list), 20));
 #else
         PCRE2_ASSERT(cranges != NULL);
 #endif
@@ -1475,7 +1814,7 @@ PRIV(compile_class_not_nested)(uint32_t options, uint32_t xoptions, uint32_t *st
         if (cranges != NULL)
           break;
 #endif
-        add_not_list_to_class(options & ~PCRE2_CASELESS, xoptions, cb, PRIV(hspace_list));
+        add_not_list_to_class(options & ~PCRE2_CASELESS, xoptions, cb, class_const_u32_view(PRIV(hspace_list), 20));
 #else
         PCRE2_ASSERT(cranges != NULL);
 #endif
@@ -1487,7 +1826,7 @@ PRIV(compile_class_not_nested)(uint32_t options, uint32_t xoptions, uint32_t *st
         if (cranges != NULL)
           break;
 #endif
-        add_list_to_class(options & ~PCRE2_CASELESS, xoptions, cb, PRIV(vspace_list));
+        add_list_to_class(options & ~PCRE2_CASELESS, xoptions, cb, class_const_u32_view(PRIV(vspace_list), 8));
 #else
         PCRE2_ASSERT(cranges != NULL);
 #endif
@@ -1499,7 +1838,7 @@ PRIV(compile_class_not_nested)(uint32_t options, uint32_t xoptions, uint32_t *st
         if (cranges != NULL)
           break;
 #endif
-        add_not_list_to_class(options & ~PCRE2_CASELESS, xoptions, cb, PRIV(vspace_list));
+        add_not_list_to_class(options & ~PCRE2_CASELESS, xoptions, cb, class_const_u32_view(PRIV(vspace_list), 8));
 #else
         PCRE2_ASSERT(cranges != NULL);
 #endif
@@ -1525,7 +1864,7 @@ PRIV(compile_class_not_nested)(uint32_t options, uint32_t xoptions, uint32_t *st
             continue;
           }
 
-          PRIV(update_classbits)(ptype, pdata, (escape == ESC_P), classbits);
+          PRIV(update_classbits)(ptype, pdata, (escape == ESC_P), class_u8_single(classbits));
 
           if ((xclass_props & XCLASS_HIGH_ANY) == 0)
           {
@@ -1607,8 +1946,8 @@ PRIV(compile_class_not_nested)(uint32_t options, uint32_t xoptions, uint32_t *st
       applies only to literal ranges; [\xC1-\xE9] is different to [A-Z]. */
 
 #ifdef EBCDIC
-      if (range_is_literal && (cb->ctypes[c] & ctype_letter) != 0 &&
-          (cb->ctypes[d] & ctype_letter) != 0 && (c <= CHAR_z) == (d <= CHAR_z))
+      if (range_is_literal && (ctypes[c] & ctype_letter) != 0 &&
+          (ctypes[d] & ctype_letter) != 0 && (c <= CHAR_z) == (d <= CHAR_z))
       {
         uint32_t uc = (d <= CHAR_z) ? 0 : 64;
         uint32_t C = c - uc;
@@ -1662,8 +2001,8 @@ END_PROCESSING:
 
   if (cranges != NULL)
   {
-    uint32_t *range = (uint32_t *)(cranges + 1);
-    uint32_t *end = range + cranges->range_list_size;
+    CLASS_LOCAL_U32_VIEW range = class_ranges_buffer(cranges, cranges->range_list_size);
+    CLASS_LOCAL_U32_VIEW end = range + cranges->range_list_size;
 
     while (range < end && range[0] < 256)
     {
@@ -1715,9 +2054,9 @@ END_PROCESSING:
             *lengthptr += 1;
 
             if (range_start < range_end)
-              *lengthptr += PRIV(ord2utf)(range_start, class_uchardata);
+              *lengthptr += PRIV(ord2utf)(range_start, class_code_single(class_uchardata));
 
-            *lengthptr += PRIV(ord2utf)(range_end, class_uchardata);
+            *lengthptr += PRIV(ord2utf)(range_end, class_code_single(class_uchardata));
             continue;
           }
 #endif /* SUPPORT_UNICODE */
@@ -1732,14 +2071,14 @@ END_PROCESSING:
           if (range_start < range_end)
           {
             *class_uchardata++ = XCL_RANGE;
-            class_uchardata += PRIV(ord2utf)(range_start, class_uchardata);
+            class_uchardata += PRIV(ord2utf)(range_start, class_code_single(class_uchardata));
           }
           else
           {
             *class_uchardata++ = XCL_SINGLE;
           }
 
-          class_uchardata += PRIV(ord2utf)(range_end, class_uchardata);
+          class_uchardata += PRIV(ord2utf)(range_end, class_code_single(class_uchardata));
           continue;
         }
 #endif /* SUPPORT_UNICODE */
@@ -1763,7 +2102,7 @@ END_PROCESSING:
       }
 
       if (lengthptr == NULL)
-        cb->cx->memctl.free(cranges, cb->cx->memctl.memory_data);
+        cb->cx->memctl.free(class_ranges_void(cranges), cb->cx->memctl.memory_data);
     }
   }
 #endif /* SUPPORT_WIDE_CHARS */
@@ -1794,7 +2133,7 @@ END_PROCESSING:
 #ifdef SUPPORT_WIDE_CHARS /* Defined for 16/32 bits, or 8-bit with Unicode */
   if ((xclass_props & XCLASS_REQUIRED) != 0)
   {
-    PCRE2_UCHAR *previous = code;
+    CLASS_LOCAL_CODE_VIEW previous = code;
 
     if ((xclass_props & XCLASS_HAS_CHAR_LISTS) == 0)
       *class_uchardata++ = XCL_END; // Marks the end of extra data
@@ -1859,15 +2198,13 @@ END_PROCESSING:
             BYTES2CU(cb->char_lists_size) > MAX_PATTERN_SIZE - BYTES2CU(char_lists_size))
         {
           *errorcodeptr = ERR20; // Pattern is too large
-          return NULL;
+          return class_null_u32();
         }
 
         cb->char_lists_size += char_lists_size;
       }
       else
       {
-        uint8_t *data;
-
         PCRE2_ASSERT(cranges->char_lists_types <= XCL_TYPE_MASK);
 #if PCRE2_CODE_UNIT_WIDTH == 8
         /* Encode as high / low bytes. */
@@ -1887,9 +2224,10 @@ END_PROCESSING:
         PCRE2_ASSERT(char_lists_size <= PCRE2_SIZE_MAX - cb->char_lists_size);
 
         cb->char_lists_size += char_lists_size;
-        data = (uint8_t *)cb->start_code - cb->char_lists_size;
+        CLASS_LOCAL_U8_VIEW data = class_start_code_data(cb, cb->char_lists_size) + 2;
 
-        memcpy(data, (uint8_t *)(cranges + 1) + cranges->char_lists_start, char_lists_size);
+        memcpy(data, class_ranges_bytes_at(cranges, sizeof(class_ranges) + cranges->char_lists_start,
+                                           char_lists_size), char_lists_size);
 
         /* Since character lists total size is less than MAX_PATTERN_SIZE,
         their starting offset fits into a value which size is LINK_SIZE. */
@@ -1905,11 +2243,14 @@ END_PROCESSING:
         uninitialized memory that may contain sensitive information. */
 
         if ((char_lists_size & 0x2) != 0)
-          ((uint16_t *)data)[-1] = 0xdead;
+        {
+          uint16_t dead = 0xdead;
+          memcpy(data - 2, &dead, sizeof(dead));
+        }
 
         cb->char_lists_size = CLIST_ALIGN_TO(char_lists_size, sizeof(uint32_t));
 
-        cb->cx->memctl.free(cranges, cb->cx->memctl.memory_data);
+        cb->cx->memctl.free(class_ranges_void(cranges), cb->cx->memctl.memory_data);
       }
     }
 
@@ -1956,8 +2297,8 @@ END_PROCESSING:
   code += 32 / sizeof(PCRE2_UCHAR);
 
 DONE:
-  *pcode = code;
-  return pptr - 1;
+  *pcode = class_code_single(code);
+  return class_u32_single(pptr - 1);
 }
 
 
@@ -1973,6 +2314,7 @@ The new, combined chunk of stack code is written out to *pop_info. */
 static void
 fold_negation(eclass_op_info *pop_info, PCRE2_SIZE *lengthptr, BOOL preserve_classbits)
 {
+  CLASS_LOCAL_CODE_VIEW code = eclass_code_view(pop_info, 1);
   /* If the chunk of stack code is already composed of multiple ops, we won't
   descend in and try and propagate the negation down the tree. (That would lead
   to O(n^2) compile-time, which could be exploitable with a malicious regex -
@@ -1984,7 +2326,7 @@ fold_negation(eclass_op_info *pop_info, PCRE2_SIZE *lengthptr, BOOL preserve_cla
     if (lengthptr != NULL)
       *lengthptr += 1;
     else
-      pop_info->code_start[pop_info->length] = ECL_NOT;
+      code[pop_info->length] = ECL_NOT;
     pop_info->length += 1;
   }
 
@@ -1995,13 +2337,13 @@ fold_negation(eclass_op_info *pop_info, PCRE2_SIZE *lengthptr, BOOL preserve_cla
   {
     pop_info->op_single_type = (pop_info->op_single_type == ECL_NONE) ? ECL_ANY : ECL_NONE;
     if (lengthptr == NULL)
-      *(pop_info->code_start) = pop_info->op_single_type;
+      *code = pop_info->op_single_type;
   }
   else
   {
     PCRE2_ASSERT(pop_info->op_single_type == ECL_XCLASS && pop_info->length >= 1 + LINK_SIZE + 1);
     if (lengthptr == NULL)
-      pop_info->code_start[1 + LINK_SIZE] ^= XCL_NOT;
+      code[1 + LINK_SIZE] ^= XCL_NOT;
   }
 
   if (!preserve_classbits)
@@ -2017,8 +2359,11 @@ fold_negation(eclass_op_info *pop_info, PCRE2_SIZE *lengthptr, BOOL preserve_cla
 The new, combined chunk of stack code is written out to *lhs_op_info. */
 
 static void
-fold_binary(int op, eclass_op_info *lhs_op_info, eclass_op_info *rhs_op_info, PCRE2_SIZE *lengthptr)
+fold_binary(int op, eclass_op_info *lhs_op_info, eclass_op_info *rhs_op_info, PCRE2_SIZE *lengthptr,
+            const compile_block *cb)
 {
+  CLASS_LOCAL_CODE_VIEW lhs_code = eclass_code_view_for_binary(lhs_op_info, cb, lengthptr);
+  CLASS_LOCAL_CODE_VIEW rhs_code = eclass_code_view_for_binary(rhs_op_info, cb, lengthptr);
   switch (op)
   {
     /* ECL_AND truth table:
@@ -2041,7 +2386,7 @@ fold_binary(int op, eclass_op_info *lhs_op_info, eclass_op_info *rhs_op_info, PC
     {
       /* no-op: drop the LHS, and memmove the RHS into its place */
       if (lengthptr == NULL)
-        memmove(lhs_op_info->code_start, rhs_op_info->code_start, CU2BYTES(rhs_op_info->length));
+        memmove(lhs_code, rhs_code, CU2BYTES(rhs_op_info->length));
       lhs_op_info->length = rhs_op_info->length;
       lhs_op_info->op_single_type = rhs_op_info->op_single_type;
     }
@@ -2049,7 +2394,7 @@ fold_binary(int op, eclass_op_info *lhs_op_info, eclass_op_info *rhs_op_info, PC
     {
       /* the result is ECL_NONE: write into the LHS */
       if (lengthptr == NULL)
-        lhs_op_info->code_start[0] = ECL_NONE;
+        lhs_code[0] = ECL_NONE;
       lhs_op_info->length = 1;
       lhs_op_info->op_single_type = ECL_NONE;
     }
@@ -2066,8 +2411,8 @@ fold_binary(int op, eclass_op_info *lhs_op_info, eclass_op_info *rhs_op_info, PC
       }
       else
       {
-        PCRE2_ASSERT(rhs_op_info->code_start == lhs_op_info->code_start + lhs_op_info->length);
-        rhs_op_info->code_start[rhs_op_info->length] = ECL_AND;
+        PCRE2_ASSERT(rhs_code == lhs_code + lhs_op_info->length);
+        rhs_code[rhs_op_info->length] = ECL_AND;
       }
 
       lhs_op_info->length += rhs_op_info->length + 1;
@@ -2098,7 +2443,7 @@ fold_binary(int op, eclass_op_info *lhs_op_info, eclass_op_info *rhs_op_info, PC
     {
       /* no-op: drop the LHS, and memmove the RHS into its place */
       if (lengthptr == NULL)
-        memmove(lhs_op_info->code_start, rhs_op_info->code_start, CU2BYTES(rhs_op_info->length));
+        memmove(lhs_code, rhs_code, CU2BYTES(rhs_op_info->length));
       lhs_op_info->length = rhs_op_info->length;
       lhs_op_info->op_single_type = rhs_op_info->op_single_type;
     }
@@ -2106,7 +2451,7 @@ fold_binary(int op, eclass_op_info *lhs_op_info, eclass_op_info *rhs_op_info, PC
     {
       /* the result is ECL_ANY: write into the LHS */
       if (lengthptr == NULL)
-        lhs_op_info->code_start[0] = ECL_ANY;
+        lhs_code[0] = ECL_ANY;
       lhs_op_info->length = 1;
       lhs_op_info->op_single_type = ECL_ANY;
     }
@@ -2123,8 +2468,8 @@ fold_binary(int op, eclass_op_info *lhs_op_info, eclass_op_info *rhs_op_info, PC
       }
       else
       {
-        PCRE2_ASSERT(rhs_op_info->code_start == lhs_op_info->code_start + lhs_op_info->length);
-        rhs_op_info->code_start[rhs_op_info->length] = ECL_OR;
+        PCRE2_ASSERT(rhs_code == lhs_code + lhs_op_info->length);
+        rhs_code[rhs_op_info->length] = ECL_OR;
       }
 
       lhs_op_info->length += rhs_op_info->length + 1;
@@ -2155,7 +2500,7 @@ fold_binary(int op, eclass_op_info *lhs_op_info, eclass_op_info *rhs_op_info, PC
     {
       /* no-op: drop the LHS, and memmove the RHS into its place */
       if (lengthptr == NULL)
-        memmove(lhs_op_info->code_start, rhs_op_info->code_start, CU2BYTES(rhs_op_info->length));
+        memmove(lhs_code, rhs_code, CU2BYTES(rhs_op_info->length));
       lhs_op_info->length = rhs_op_info->length;
       lhs_op_info->op_single_type = rhs_op_info->op_single_type;
     }
@@ -2170,7 +2515,7 @@ fold_binary(int op, eclass_op_info *lhs_op_info, eclass_op_info *rhs_op_info, PC
       /* the result is !RHS: drop the LHS, memmove the RHS into its place, and
       fold in the negation */
       if (lengthptr == NULL)
-        memmove(lhs_op_info->code_start, rhs_op_info->code_start, CU2BYTES(rhs_op_info->length));
+        memmove(lhs_code, rhs_code, CU2BYTES(rhs_op_info->length));
       lhs_op_info->length = rhs_op_info->length;
       lhs_op_info->op_single_type = rhs_op_info->op_single_type;
 
@@ -2186,8 +2531,8 @@ fold_binary(int op, eclass_op_info *lhs_op_info, eclass_op_info *rhs_op_info, PC
       }
       else
       {
-        PCRE2_ASSERT(rhs_op_info->code_start == lhs_op_info->code_start + lhs_op_info->length);
-        rhs_op_info->code_start[rhs_op_info->length] = ECL_XOR;
+        PCRE2_ASSERT(rhs_code == lhs_code + lhs_op_info->length);
+        rhs_code[rhs_op_info->length] = ECL_XOR;
       }
 
       lhs_op_info->length += rhs_op_info->length + 1;
@@ -2208,8 +2553,8 @@ fold_binary(int op, eclass_op_info *lhs_op_info, eclass_op_info *rhs_op_info, PC
 
 
 
-static BOOL compile_eclass_nested(eclass_context *context, BOOL negated, uint32_t **pptr,
-                                  PCRE2_UCHAR **pcode, eclass_op_info *pop_info,
+static BOOL compile_eclass_nested(eclass_context *context, BOOL negated, CLASS_LOCAL_U32_VIEW *pptr,
+                                  CLASS_LOCAL_CODE_VIEW *pcode, eclass_op_info *pop_info,
                                   PCRE2_SIZE *lengthptr);
 
 /* This function consumes a group of implicitly-unioned class elements.
@@ -2217,13 +2562,13 @@ These can be characters, ranges, properties, or nested classes, as long
 as they are all joined by being placed adjacently. */
 
 static BOOL
-compile_class_operand(eclass_context *context, BOOL negated, uint32_t **pptr, PCRE2_UCHAR **pcode,
+compile_class_operand(eclass_context *context, BOOL negated, CLASS_LOCAL_U32_VIEW *pptr, CLASS_LOCAL_CODE_VIEW *pcode,
                       eclass_op_info *pop_info, PCRE2_SIZE *lengthptr)
 {
-  uint32_t *ptr = *pptr;
-  uint32_t *prev_ptr;
-  PCRE2_UCHAR *code = *pcode;
-  PCRE2_UCHAR *code_start = code;
+  CLASS_LOCAL_U32_VIEW ptr = *pptr;
+  CLASS_LOCAL_U32_VIEW prev_ptr;
+  CLASS_LOCAL_CODE_VIEW code = *pcode;
+  CLASS_LOCAL_CODE_VIEW code_start = code;
   PCRE2_SIZE prev_length = (lengthptr != NULL) ? *lengthptr : 0;
   PCRE2_SIZE extra_length;
   uint32_t meta = META_CODE(*ptr);
@@ -2268,11 +2613,15 @@ compile_class_operand(eclass_context *context, BOOL negated, uint32_t **pptr, PC
     we still need to collect that fragment up into a "leaf" OP_CLASS. */
 
     prev_ptr = ptr;
-    ptr = PRIV(compile_class_not_nested)(
-        context->options, context->xoptions, ptr, &code, (meta != META_CLASS_NOT) == negated,
+    uint32_t *ptr_single = class_u32_single(ptr);
+    CLASS_LOCAL_CODE_SINGLE code_single = class_code_single(code);
+    uint32_t *next_ptr = PRIV(compile_class_not_nested)(
+        context->options, context->xoptions, ptr_single, &code_single, (meta != META_CLASS_NOT) == negated,
         &context->needs_bitmap, context->errorcodeptr, context->cb, lengthptr);
-    if (ptr == NULL)
+    if (next_ptr == NULL)
       return FALSE;
+    ptr = class_parsed_view(next_ptr, context->cb);
+    code = class_code_view(code_single, context->cb);
 
     /* We must have a 100% guarantee that ptr increases when
     compile_class_operand() returns, even on Release builds, so that we can
@@ -2316,7 +2665,8 @@ compile_class_operand(eclass_context *context, BOOL negated, uint32_t **pptr, PC
       PCRE2_ASSERT(code - code_start == 1 + 32 / sizeof(PCRE2_UCHAR) && extra_length == 0);
       pop_info->length = 1;
       *code_start = pop_info->op_single_type = (*code_start == OP_CLASS) ? ECL_NONE : ECL_ANY;
-      memcpy(pop_info->bits.classbits, code_start + 1, 32);
+      memcpy(pop_info->bits.classbits,
+             class_code_bytes_at(code_start, sizeof(PCRE2_UCHAR), 32), 32);
 
       /* Rewind the code pointer, but make sure we adjust *lengthptr, because we
       do need to reserve that space (even though we only use it temporarily). */
@@ -2374,7 +2724,10 @@ compile_class_operand(eclass_context *context, BOOL negated, uint32_t **pptr, PC
     break;
   } // End of switch (meta)
 
-  pop_info->code_start = (lengthptr == NULL) ? code_start : NULL;
+  if (lengthptr == NULL)
+    pop_info->code_start = class_code_single(code_start);
+  else
+    memset(&pop_info->code_start, 0, sizeof(pop_info->code_start));
 
   if (lengthptr != NULL)
   {
@@ -2397,13 +2750,13 @@ These can be characters, ranges, properties, or nested classes, as long
 as they are all joined by being placed adjacently. */
 
 static BOOL
-compile_class_juxtaposition(eclass_context *context, BOOL negated, uint32_t **pptr,
-                            PCRE2_UCHAR **pcode, eclass_op_info *pop_info, PCRE2_SIZE *lengthptr)
+compile_class_juxtaposition(eclass_context *context, BOOL negated, CLASS_LOCAL_U32_VIEW *pptr,
+                            CLASS_LOCAL_CODE_VIEW *pcode, eclass_op_info *pop_info, PCRE2_SIZE *lengthptr)
 {
-  uint32_t *ptr = *pptr;
-  PCRE2_UCHAR *code = *pcode;
+  CLASS_LOCAL_U32_VIEW ptr = *pptr;
+  CLASS_LOCAL_CODE_VIEW code = *pcode;
 #ifdef PCRE2_DEBUG
-  PCRE2_UCHAR *start_code = *pcode;
+  CLASS_LOCAL_CODE_VIEW start_code = *pcode;
 #endif
 
   /* See compile_class_binary_loose() for comments on compile-time folding of
@@ -2437,9 +2790,9 @@ compile_class_juxtaposition(eclass_context *context, BOOL negated, uint32_t **pp
       return FALSE;
 
     /* Convert infix to postfix (RPN). */
-    fold_binary(op, pop_info, &rhs_op_info, lengthptr);
+    fold_binary(op, pop_info, &rhs_op_info, lengthptr, context->cb);
     if (lengthptr == NULL)
-      code = pop_info->code_start + pop_info->length;
+      code = eclass_code_view_for_binary(pop_info, context->cb, lengthptr) + pop_info->length;
   }
 
   PCRE2_ASSERT(lengthptr == NULL || code == start_code);
@@ -2454,12 +2807,12 @@ compile_class_juxtaposition(eclass_context *context, BOOL negated, uint32_t **pp
 /* This function consumes unary prefix operators. */
 
 static BOOL
-compile_class_unary(eclass_context *context, BOOL negated, uint32_t **pptr, PCRE2_UCHAR **pcode,
+compile_class_unary(eclass_context *context, BOOL negated, CLASS_LOCAL_U32_VIEW *pptr, CLASS_LOCAL_CODE_VIEW *pcode,
                     eclass_op_info *pop_info, PCRE2_SIZE *lengthptr)
 {
-  uint32_t *ptr = *pptr;
+  CLASS_LOCAL_U32_VIEW ptr = *pptr;
 #ifdef PCRE2_DEBUG
-  PCRE2_UCHAR *start_code = *pcode;
+  CLASS_LOCAL_CODE_VIEW start_code = *pcode;
 #endif
 
   while (*ptr == META_ECLASS_NOT)
@@ -2482,13 +2835,13 @@ compile_class_unary(eclass_context *context, BOOL negated, uint32_t **pptr, PCRE
 /* This function consumes tightly-binding binary operators. */
 
 static BOOL
-compile_class_binary_tight(eclass_context *context, BOOL negated, uint32_t **pptr,
-                           PCRE2_UCHAR **pcode, eclass_op_info *pop_info, PCRE2_SIZE *lengthptr)
+compile_class_binary_tight(eclass_context *context, BOOL negated, CLASS_LOCAL_U32_VIEW *pptr,
+                           CLASS_LOCAL_CODE_VIEW *pcode, eclass_op_info *pop_info, PCRE2_SIZE *lengthptr)
 {
-  uint32_t *ptr = *pptr;
-  PCRE2_UCHAR *code = *pcode;
+  CLASS_LOCAL_U32_VIEW ptr = *pptr;
+  CLASS_LOCAL_CODE_VIEW code = *pcode;
 #ifdef PCRE2_DEBUG
-  PCRE2_UCHAR *start_code = *pcode;
+  CLASS_LOCAL_CODE_VIEW start_code = *pcode;
 #endif
 
   /* See compile_class_binary_loose() for comments on compile-time folding of
@@ -2524,9 +2877,9 @@ compile_class_binary_tight(eclass_context *context, BOOL negated, uint32_t **ppt
       return FALSE;
 
     /* Convert infix to postfix (RPN). */
-    fold_binary(op, pop_info, &rhs_op_info, lengthptr);
+    fold_binary(op, pop_info, &rhs_op_info, lengthptr, context->cb);
     if (lengthptr == NULL)
-      code = pop_info->code_start + pop_info->length;
+      code = eclass_code_view_for_binary(pop_info, context->cb, lengthptr) + pop_info->length;
   }
 
   PCRE2_ASSERT(lengthptr == NULL || code == start_code);
@@ -2541,13 +2894,13 @@ compile_class_binary_tight(eclass_context *context, BOOL negated, uint32_t **ppt
 /* This function consumes loosely-binding binary operators. */
 
 static BOOL
-compile_class_binary_loose(eclass_context *context, BOOL negated, uint32_t **pptr,
-                           PCRE2_UCHAR **pcode, eclass_op_info *pop_info, PCRE2_SIZE *lengthptr)
+compile_class_binary_loose(eclass_context *context, BOOL negated, CLASS_LOCAL_U32_VIEW *pptr,
+                           CLASS_LOCAL_CODE_VIEW *pcode, eclass_op_info *pop_info, PCRE2_SIZE *lengthptr)
 {
-  uint32_t *ptr = *pptr;
-  PCRE2_UCHAR *code = *pcode;
+  CLASS_LOCAL_U32_VIEW ptr = *pptr;
+  CLASS_LOCAL_CODE_VIEW code = *pcode;
 #ifdef PCRE2_DEBUG
-  PCRE2_UCHAR *start_code = *pcode;
+  CLASS_LOCAL_CODE_VIEW start_code = *pcode;
 #endif
 
   /* We really want to fold the negation operator, if at all possible, so that
@@ -2613,11 +2966,11 @@ compile_class_binary_loose(eclass_context *context, BOOL negated, uint32_t **ppt
       return FALSE;
 
     /* Convert infix to postfix (RPN). */
-    fold_binary(op, pop_info, &rhs_op_info, lengthptr);
+    fold_binary(op, pop_info, &rhs_op_info, lengthptr, context->cb);
     if (op_neg)
       fold_negation(pop_info, lengthptr, FALSE);
     if (lengthptr == NULL)
-      code = pop_info->code_start + pop_info->length;
+      code = eclass_code_view_for_binary(pop_info, context->cb, lengthptr) + pop_info->length;
   }
 
   PCRE2_ASSERT(lengthptr == NULL || code == start_code);
@@ -2638,12 +2991,12 @@ applications.
 The pptr will be left pointing at the matching META_CLASS_END. */
 
 static BOOL
-compile_eclass_nested(eclass_context *context, BOOL negated, uint32_t **pptr, PCRE2_UCHAR **pcode,
+compile_eclass_nested(eclass_context *context, BOOL negated, CLASS_LOCAL_U32_VIEW *pptr, CLASS_LOCAL_CODE_VIEW *pcode,
                       eclass_op_info *pop_info, PCRE2_SIZE *lengthptr)
 {
-  uint32_t *ptr = *pptr;
+  CLASS_LOCAL_U32_VIEW ptr = *pptr;
 #ifdef PCRE2_DEBUG
-  PCRE2_UCHAR *start_code = *pcode;
+  CLASS_LOCAL_CODE_VIEW start_code = *pcode;
 #endif
 
   /* The CLASS_IS_ECLASS bit must be set since it is a nested class. */
@@ -2669,11 +3022,12 @@ PRIV(compile_class_nested)(uint32_t options, uint32_t xoptions, uint32_t **pptr,
                            PCRE2_UCHAR **pcode, int *errorcodeptr, compile_block *cb,
                            PCRE2_SIZE *lengthptr)
 {
+  CLASS_LOCAL_U32_VIEW ptr = class_parsed_view(*pptr, cb);
   eclass_context context;
   eclass_op_info op_info;
   PCRE2_SIZE previous_length = (lengthptr != NULL) ? *lengthptr : 0;
-  PCRE2_UCHAR *code = *pcode;
-  PCRE2_UCHAR *previous;
+  CLASS_LOCAL_CODE_VIEW code = class_code_view(*pcode, cb);
+  CLASS_LOCAL_CODE_VIEW previous = code;
   BOOL allbitsone = TRUE;
 
   context.needs_bitmap = FALSE;
@@ -2686,7 +3040,9 @@ PRIV(compile_class_nested)(uint32_t options, uint32_t xoptions, uint32_t **pptr,
   *code++ = OP_ECLASS;
   code += LINK_SIZE;
   *code++ = 0; // Flags, currently zero.
-  if (!compile_eclass_nested(&context, FALSE, pptr, &code, &op_info, lengthptr))
+  BOOL nested_ok = compile_eclass_nested(&context, FALSE, &ptr, &code, &op_info, lengthptr);
+  *pptr = class_u32_single(ptr);
+  if (!nested_ok)
     return FALSE;
 
   if (lengthptr != NULL)
@@ -2789,17 +3145,18 @@ PRIV(compile_class_nested)(uint32_t options, uint32_t xoptions, uint32_t **pptr,
       }
       else
       {
-        PCRE2_UCHAR *rest;
+        CLASS_LOCAL_CODE_VIEW op_code = eclass_code_view(&op_info, 1);
+        CLASS_LOCAL_CODE_VIEW rest;
         PCRE2_SIZE rest_len;
         PCRE2_UCHAR flags;
 
         /* 1 unit: OP_XCLASS | LINK_SIZE units | 1 unit: flags | ...rest */
         PCRE2_ASSERT(op_info.length >= 1 + LINK_SIZE + 1);
-        rest = op_info.code_start + 1 + LINK_SIZE + 1;
-        rest_len = (op_info.code_start + op_info.length) - rest;
+        rest = op_code + 1 + LINK_SIZE + 1;
+        rest_len = (op_code + op_info.length) - rest;
 
         /* First read any data we use, before memmove splats it. */
-        flags = op_info.code_start[1 + LINK_SIZE];
+        flags = op_code[1 + LINK_SIZE];
         PCRE2_ASSERT((flags & XCL_MAP) == 0);
 
         /* Next do the memmove before any writes. */
@@ -2851,7 +3208,7 @@ PRIV(compile_class_nested)(uint32_t options, uint32_t xoptions, uint32_t **pptr,
     {
       if (need_map)
       {
-        PCRE2_UCHAR *map_start = previous + 1 + LINK_SIZE + 1;
+        CLASS_LOCAL_CODE_VIEW map_start = previous + 1 + LINK_SIZE + 1;
         previous[1 + LINK_SIZE] |= ECL_MAP;
         memmove(map_start + 32 / sizeof(PCRE2_UCHAR), map_start, CU2BYTES(code - map_start));
         memcpy(map_start, op_info.bits.classbits, 32);
@@ -2863,7 +3220,8 @@ PRIV(compile_class_nested)(uint32_t options, uint32_t xoptions, uint32_t **pptr,
   }
 #endif /* SUPPORT_WIDE_CHARS */
 
-  *pcode = code;
+  *pptr = class_u32_single(ptr);
+  *pcode = class_code_single(code);
   return TRUE;
 }
 

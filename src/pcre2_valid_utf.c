@@ -49,6 +49,26 @@ with the library. In this case, PCRE2_PCRE2TEST is defined. */
 #include "pcre2_internal.h"
 #endif /* PCRE2_PCRE2TEST */
 
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+typedef PCRE2_SPTR PCRE2_LOCAL_SPTR_VIEW __bidi_indexable;
+#define PCRE2_LOCAL_UNSAFE __unsafe
+#else
+typedef PCRE2_SPTR PCRE2_LOCAL_SPTR_VIEW;
+#define PCRE2_LOCAL_UNSAFE
+#endif
+
+/* Give the validator a bounded view of the input without changing its public
+ * internal signature. */
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_SPTR_VIEW
+forge_utf_string(PCRE2_SPTR string, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, string, length * sizeof(*string));
+#else
+  return (PCRE2_LOCAL_SPTR_VIEW)string;
+#endif
+}
+
 
 
 #ifndef SUPPORT_UNICODE
@@ -129,7 +149,8 @@ PRIV(valid_utf)(PCRE2_SPTR string, PCRE2_SIZE length, PCRE2_SIZE *erroroffset)
   PCRE2_ERROR_UTF8_ERR21  Byte with the illegal value 0xfe or 0xff
   */
 
-  for (PCRE2_SPTR p = string; length > 0; p++)
+  PCRE2_LOCAL_SPTR_VIEW p = forge_utf_string(string, length);
+  for (; length > 0; p++)
   {
     uint32_t c = *p;
     length--;
@@ -271,7 +292,8 @@ PRIV(valid_utf)(PCRE2_SPTR string, PCRE2_SIZE length, PCRE2_SIZE *erroroffset)
   PCRE2_ERROR_UTF16_ERR3  Isolated low surrogate
   */
 
-  for (PCRE2_SPTR p = string; length > 0; p++)
+  PCRE2_LOCAL_SPTR_VIEW p = forge_utf_string(string, length);
+  for (; length > 0; p++)
   {
     uint32_t c = *p;
     length--;
@@ -318,7 +340,8 @@ PRIV(valid_utf)(PCRE2_SPTR string, PCRE2_SIZE length, PCRE2_SIZE *erroroffset)
   PCRE2_ERROR_UTF32_ERR2  Character > 0x10ffff
   */
 
-  for (PCRE2_SPTR p = string; length > 0; length--, p++)
+  PCRE2_LOCAL_SPTR_VIEW p = forge_utf_string(string, length);
+  for (; length > 0; length--, p++)
   {
     uint32_t c = *p;
     if ((c & 0xfffff800u) != 0xd800u)

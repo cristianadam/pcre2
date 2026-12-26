@@ -50,6 +50,48 @@ http://unicode.org/unicode/reports/tr18/. */
 
 #include "pcre2_internal.h"
 
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+typedef PCRE2_SPTR PCRE2_LOCAL_SPTR_VIEW __bidi_indexable;
+#define PCRE2_LOCAL_UNSAFE __unsafe
+#else
+typedef PCRE2_SPTR PCRE2_LOCAL_SPTR_VIEW;
+#define PCRE2_LOCAL_UNSAFE
+#endif
+
+/* Newline cursors are bounded by the validated subject.  These small helpers
+ * keep the legacy internal signatures while giving the cursors local views. */
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_SPTR_VIEW
+forge_newline_forward(PCRE2_SPTR ptr, PCRE2_SPTR endptr)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, ptr,
+                                       (PCRE2_SIZE)(endptr - ptr) * sizeof(*ptr));
+#else
+  (void)endptr;
+  return (PCRE2_LOCAL_SPTR_VIEW)ptr;
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_SPTR_VIEW
+forge_newline_backward(PCRE2_SPTR ptr, PCRE2_SPTR checkptr, PCRE2_SIZE extra,
+                       PCRE2_SIZE *offset)
+{
+  *offset = (PCRE2_SIZE)(ptr - checkptr);
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, checkptr,
+                                       (*offset + extra) * sizeof(*ptr));
+#else
+  (void)extra;
+  return (PCRE2_LOCAL_SPTR_VIEW)checkptr;
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_SPTR_VIEW
+forge_newline_backward_at(PCRE2_LOCAL_SPTR_VIEW base, PCRE2_SIZE offset)
+{
+  return base + (offset - 1);
+}
+
 
 
 /*************************************************
@@ -74,19 +116,20 @@ Returns:       TRUE or FALSE
 BOOL
 PRIV(is_newline)(PCRE2_SPTR ptr, uint32_t type, PCRE2_SPTR endptr, uint32_t *lenptr, BOOL utf)
 {
+  PCRE2_LOCAL_SPTR_VIEW p = forge_newline_forward(ptr, endptr);
   uint32_t c;
 #ifdef SUPPORT_UNICODE
   if (utf)
   {
-    GETCHAR(c, ptr);
+    GETCHAR(c, p);
   }
   else
   {
-    c = *ptr;
+    c = *p;
   }
 #else
   (void)utf;
-  c = *ptr;
+  c = *p;
 #endif /* SUPPORT_UNICODE */
 
   if (type == NLTYPE_ANYCRLF)
@@ -98,7 +141,7 @@ PRIV(is_newline)(PCRE2_SPTR ptr, uint32_t type, PCRE2_SPTR endptr, uint32_t *len
       return TRUE;
 
     case CHAR_CR:
-      *lenptr = (ptr < endptr - 1 && ptr[1] == CHAR_LF) ? 2 : 1;
+      *lenptr = (p + 1 < endptr && p[1] == CHAR_LF) ? 2 : 1;
       return TRUE;
 
     default:
@@ -122,7 +165,7 @@ PRIV(is_newline)(PCRE2_SPTR ptr, uint32_t type, PCRE2_SPTR endptr, uint32_t *len
       return TRUE;
 
     case CHAR_CR:
-      *lenptr = (ptr < endptr - 1 && ptr[1] == CHAR_LF) ? 2 : 1;
+      *lenptr = (p + 1 < endptr && p[1] == CHAR_LF) ? 2 : 1;
       return TRUE;
 
 #ifndef EBCDIC
@@ -175,22 +218,33 @@ Returns:       TRUE or FALSE
 BOOL
 PRIV(was_newline)(PCRE2_SPTR ptr, uint32_t type, PCRE2_SPTR checkptr, uint32_t *lenptr, BOOL utf)
 {
+  PCRE2_SIZE offset;
+  PCRE2_SIZE extra = 1;
+  PCRE2_LOCAL_SPTR_VIEW base;
+  PCRE2_LOCAL_SPTR_VIEW p;
   uint32_t c;
-  ptr--;
+#if PCRE2_CODE_UNIT_WIDTH == 8
+  /* \C can leave ptr inside a UTF-8 character.  BACKCHAR may then reach the
+   * lead byte and GETCHAR may read two code units beyond ptr. */
+  if (utf)
+    extra = 3;
+#endif
+  base = forge_newline_backward(ptr, checkptr, extra, &offset);
+  p = forge_newline_backward_at(base, offset);
 
 #ifdef SUPPORT_UNICODE
   if (utf)
   {
-    BACKCHAR(ptr);
-    GETCHAR(c, ptr);
+    BACKCHAR(p);
+    GETCHAR(c, p);
   }
   else
   {
-    c = *ptr;
+    c = *p;
   }
 #else
   (void)utf;
-  c = *ptr;
+  c = *p;
 #endif /* SUPPORT_UNICODE */
 
   if (type == NLTYPE_ANYCRLF)
@@ -198,7 +252,7 @@ PRIV(was_newline)(PCRE2_SPTR ptr, uint32_t type, PCRE2_SPTR checkptr, uint32_t *
     switch (c)
     {
     case CHAR_LF:
-      *lenptr = (ptr > checkptr && ptr[-1] == CHAR_CR) ? 2 : 1;
+      *lenptr = (p > base && p[-1] == CHAR_CR) ? 2 : 1;
       return TRUE;
 
     case CHAR_CR:
@@ -217,7 +271,7 @@ PRIV(was_newline)(PCRE2_SPTR ptr, uint32_t type, PCRE2_SPTR checkptr, uint32_t *
     switch (c)
     {
     case CHAR_LF:
-      *lenptr = (ptr > checkptr && ptr[-1] == CHAR_CR) ? 2 : 1;
+      *lenptr = (p > base && p[-1] == CHAR_CR) ? 2 : 1;
       return TRUE;
 
 #ifdef EBCDIC

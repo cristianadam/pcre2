@@ -56,13 +56,13 @@ PRIV(jit_free_rodata)(void *current, void *allocator_data)
   (void)current;
   (void)allocator_data;
 #else /* SUPPORT_JIT */
-  void *next;
+  void * JIT_OBJECT JIT_NULLABLE next;
 
   SLJIT_UNUSED_ARG(allocator_data);
 
   while (current != NULL)
   {
-    next = *(void **)current;
+    next = JIT_FORGE_SINGLE_NULL(void *, *JIT_FORGE_SINGLE(void * JIT_NULLABLE *, current));
     SLJIT_FREE(current, allocator_data);
     current = next;
   }
@@ -82,8 +82,8 @@ PRIV(jit_free)(void *executable_jit, pcre2_memctl *memctl)
   (void)memctl;
 #else /* SUPPORT_JIT */
 
-  executable_functions *functions = (executable_functions *)executable_jit;
-  void *allocator_data = memctl;
+  executable_functions *functions = JIT_FORGE_SINGLE(executable_functions *, executable_jit);
+  void * JIT_OBJECT allocator_data = JIT_FORGE_SINGLE(void *, memctl);
   int i;
 
   for (i = 0; i < JIT_NUMBER_OF_COMPILE_MODES; i++)
@@ -93,7 +93,7 @@ PRIV(jit_free)(void *executable_jit, pcre2_memctl *memctl)
     PRIV(jit_free_rodata)(functions->read_only_data_heads[i], allocator_data);
   }
 
-  SLJIT_FREE(functions, allocator_data);
+  SLJIT_FREE(JIT_FORGE_SINGLE(void *, functions), allocator_data);
 
 #endif /* SUPPORT_JIT */
 }
@@ -130,27 +130,28 @@ pcre2_jit_stack_create(size_t startsize, size_t maxsize, pcre2_general_context *
   (void)gcontext;
   (void)startsize;
   (void)maxsize;
-  return NULL;
+  JIT_UNSAFE { return NULL; }
 
 #else /* SUPPORT_JIT */
 
-  pcre2_jit_stack *jit_stack;
+  pcre2_jit_stack * JIT_OBJECT JIT_NULLABLE jit_stack;
 
   if (startsize == 0 || maxsize == 0 || maxsize > SIZE_MAX - STACK_GROWTH_RATE)
-    return NULL;
+    JIT_UNSAFE { return NULL; }
   if (startsize > maxsize)
     startsize = maxsize;
   startsize = (startsize + STACK_GROWTH_RATE - 1) & (size_t)(~(STACK_GROWTH_RATE - 1));
   maxsize = (maxsize + STACK_GROWTH_RATE - 1) & (size_t)(~(STACK_GROWTH_RATE - 1));
 
-  jit_stack = PRIV(memctl_malloc)(sizeof(pcre2_real_jit_stack), (pcre2_memctl *)gcontext);
+  jit_stack = JIT_FORGE_SINGLE_NULL(pcre2_jit_stack *, PRIV(memctl_malloc)(sizeof(pcre2_real_jit_stack), JIT_FORGE_SINGLE(pcre2_memctl *, gcontext)));
   if (jit_stack == NULL)
-    return NULL;
-  jit_stack->stack = sljit_allocate_stack(startsize, maxsize, &jit_stack->memctl);
+    JIT_UNSAFE { return NULL; }
+  jit_stack->stack = JIT_FORGE_SINGLE(void *, sljit_allocate_stack(startsize, maxsize,
+                                                   JIT_FORGE_SINGLE(void *, &jit_stack->memctl)));
   if (jit_stack->stack == NULL)
   {
-    jit_stack->memctl.free(jit_stack, jit_stack->memctl.memory_data);
-    return NULL;
+    jit_stack->memctl.free(JIT_FORGE_SINGLE(void *, jit_stack), jit_stack->memctl.memory_data);
+    JIT_UNSAFE { return NULL; }
   }
 
   return jit_stack;
@@ -164,8 +165,8 @@ pcre2_jit_stack_create(size_t startsize, size_t maxsize, pcre2_general_context *
 *************************************************/
 
 PCRE2_EXP_DEFN void PCRE2_CALL_CONVENTION
-pcre2_jit_stack_assign(pcre2_match_context *mcontext, pcre2_jit_callback callback,
-                       void *callback_data)
+pcre2_jit_stack_assign(pcre2_match_context *mcontext, pcre2_jit_callback PCRE2_NULLABLE callback,
+                       void *PCRE2_NULLABLE callback_data)
 {
 #ifndef SUPPORT_JIT
   (void)mcontext;
@@ -194,8 +195,9 @@ pcre2_jit_stack_free(pcre2_jit_stack *jit_stack)
 #else  /* SUPPORT_JIT */
   if (jit_stack != NULL)
   {
-    sljit_free_stack((struct sljit_stack *)(jit_stack->stack), &jit_stack->memctl);
-    jit_stack->memctl.free(jit_stack, jit_stack->memctl.memory_data);
+    sljit_free_stack(JIT_FORGE_SINGLE(struct sljit_stack *, jit_stack->stack),
+                     JIT_FORGE_SINGLE(void *, &jit_stack->memctl));
+    jit_stack->memctl.free(JIT_FORGE_SINGLE(void *, jit_stack), jit_stack->memctl.memory_data);
   }
 #endif /* SUPPORT_JIT */
 }
@@ -214,7 +216,7 @@ PRIV(jit_check_exec)(void *executable_jit, uint32_t options)
   return FALSE;
 #else /* SUPPORT_JIT */
   /* The same check is performed at the beginning of pcre2_jit_match(). */
-  executable_functions *functions = (executable_functions *)executable_jit;
+  executable_functions *functions = JIT_FORGE_SINGLE(executable_functions *, executable_jit);
   int index = 0;
 
   if ((options & PCRE2_PARTIAL_HARD) != 0)
@@ -238,7 +240,7 @@ PRIV(jit_get_size)(void *executable_jit)
   (void)executable_jit;
   return 0;
 #else /* SUPPORT_JIT */
-  sljit_uw *executable_sizes = ((executable_functions *)executable_jit)->executable_sizes;
+  sljit_uw *executable_sizes = JIT_FORGE_SINGLE(executable_functions *, executable_jit)->executable_sizes;
   SLJIT_COMPILE_ASSERT(JIT_NUMBER_OF_COMPILE_MODES == 3, number_of_compile_modes_changed);
   return executable_sizes[0] + executable_sizes[1] + executable_sizes[2];
 #endif

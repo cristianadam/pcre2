@@ -41,6 +41,403 @@ POSSIBILITY OF SUCH DAMAGE.
 
 #include "pcre2_internal.h"
 
+/* Keep the public, single-object pointers at the API boundary.  Internal
+scanners use bounded views; the small helpers below are the only places where
+raw cursors are needed to cross an external interface or recover an extent. */
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+#  define SUB_NULLABLE _Nullable
+#  define SUB_NONNULL _Nonnull
+#  define SUB_UNSAFE __unsafe
+extern const ucd_record PRIV(ucd_records)[1563];
+extern const uint16_t PRIV(ucd_stage1)[8704];
+extern const uint16_t PRIV(ucd_stage2)[40192];
+extern const uint32_t PRIV(ucp_gentype)[30];
+typedef PCRE2_SPTR SUB_NONNULL SUB_SPTR_VIEW __bidi_indexable;
+typedef PCRE2_SPTR SUB_SPTR_SINGLE __single;
+typedef PCRE2_UCHAR *SUB_U8_SINGLE __single;
+typedef PCRE2_SIZE *SUB_NONNULL SUB_SIZE_VIEW __bidi_indexable;
+typedef PCRE2_SIZE *SUB_SIZE_SINGLE __single;
+typedef PCRE2_SIZE *SUB_SIZE_RAW __unsafe_indexable;
+typedef PCRE2_SPTR SUB_NULLABLE SUB_SPTR_NULL_VIEW __bidi_indexable;
+typedef PCRE2_UCHAR *SUB_NONNULL SUB_U8_VIEW __bidi_indexable;
+typedef PCRE2_UCHAR *SUB_NULLABLE SUB_U8_NULL_VIEW __bidi_indexable;
+typedef const uint8_t *SUB_NONNULL SUB_BYTE_VIEW __bidi_indexable;
+typedef PCRE2_SPTR SUB_SPTR_RAW __unsafe_indexable;
+typedef PCRE2_UCHAR *SUB_U8_RAW __unsafe_indexable;
+typedef const uint8_t *SUB_BYTE_RAW __unsafe_indexable;
+typedef void *SUB_VOID_SINGLE __single;
+typedef void *SUB_NULLABLE SUB_VOID_NULL_SINGLE __single;
+#else
+#  define SUB_NULLABLE
+#  define SUB_NONNULL
+#  define SUB_UNSAFE
+typedef PCRE2_SPTR SUB_SPTR_VIEW;
+typedef PCRE2_SPTR SUB_SPTR_SINGLE;
+typedef PCRE2_UCHAR *SUB_U8_SINGLE;
+typedef PCRE2_SIZE *SUB_SIZE_VIEW;
+typedef PCRE2_SIZE *SUB_SIZE_SINGLE;
+typedef PCRE2_SIZE *SUB_SIZE_RAW;
+typedef PCRE2_SPTR SUB_SPTR_NULL_VIEW;
+typedef PCRE2_UCHAR *SUB_U8_VIEW;
+typedef PCRE2_UCHAR *SUB_U8_NULL_VIEW;
+typedef const uint8_t *SUB_BYTE_VIEW;
+typedef PCRE2_SPTR SUB_SPTR_RAW;
+typedef PCRE2_UCHAR *SUB_U8_RAW;
+typedef const uint8_t *SUB_BYTE_RAW;
+typedef void *SUB_VOID_SINGLE;
+typedef void *SUB_VOID_NULL_SINGLE;
+#endif
+
+SUB_UNSAFE static SUB_SPTR_VIEW
+sub_sptr_view(PCRE2_SPTR p, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, p, length * sizeof(*p));
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+/* The substitute API has two unsafe-indexable inputs because either length
+may be PCRE2_ZERO_TERMINATED.  These adapters are confined to that boundary:
+resolve the terminator first, then forge the bounded views used internally. */
+static SUB_SPTR_VIEW
+sub_public_sptr_view(PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE p, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  SUB_UNSAFE {
+    return __unsafe_forge_bidi_indexable(PCRE2_SPTR, p, length * sizeof(*p));
+  }
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+static PCRE2_SIZE
+sub_strlen(PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE str)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  SUB_SPTR_RAW p;
+  SUB_SPTR_RAW start;
+  SUB_UNSAFE {
+    p = str;
+    start = p;
+    while (*p != 0)
+      p++;
+    return (PCRE2_SIZE)(p - start);
+  }
+#else
+  return PRIV(strlen)(str);
+#endif
+}
+
+static SUB_SPTR_SINGLE
+sub_original_subject(PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  SUB_UNSAFE {
+    return __unsafe_forge_single(PCRE2_SPTR, p);
+  }
+#else
+  return p;
+#endif
+}
+
+SUB_UNSAFE static SUB_SPTR_NULL_VIEW
+sub_sptr_null_view(PCRE2_SPTR SUB_NULLABLE p, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, p, length * sizeof(*p));
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+SUB_UNSAFE static SUB_U8_VIEW
+sub_u8_view(PCRE2_UCHAR *p, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_UCHAR *, p, length * sizeof(*p));
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+SUB_UNSAFE static SUB_U8_NULL_VIEW
+sub_u8_null_view(PCRE2_UCHAR *SUB_NULLABLE p, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_UCHAR *, p, length * sizeof(*p));
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+SUB_UNSAFE static SUB_BYTE_VIEW
+sub_byte_view(const uint8_t *p, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(const uint8_t *, p, length);
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+SUB_UNSAFE static SUB_BYTE_VIEW
+sub_code_bytes_view(const pcre2_code *code, PCRE2_SIZE offset, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  SUB_BYTE_RAW p = (SUB_BYTE_RAW)code;
+  p += offset;
+  return __unsafe_forge_bidi_indexable(const uint8_t *, p, length);
+#else
+  (void)length;
+  return (const uint8_t *)code + offset;
+#endif
+}
+
+SUB_UNSAFE static SUB_BYTE_VIEW
+sub_tables_view(const pcre2_code *code, PCRE2_SIZE offset, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  SUB_BYTE_RAW p = (SUB_BYTE_RAW)code->tables;
+  p += offset;
+  return __unsafe_forge_bidi_indexable(const uint8_t *, p, length);
+#else
+  (void)length;
+  return code->tables + offset;
+#endif
+}
+
+SUB_UNSAFE static SUB_SPTR_VIEW
+sub_sptr_from_u8_view(SUB_U8_VIEW p, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, p, length * sizeof(PCRE2_UCHAR));
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+SUB_UNSAFE static SUB_SPTR_SINGLE
+sub_sptr_single(SUB_SPTR_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_SPTR, p);
+#else
+  return p;
+#endif
+}
+
+SUB_UNSAFE static SUB_SPTR_SINGLE
+sub_sptr_null_single(SUB_SPTR_NULL_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_SPTR, p);
+#else
+  return p;
+#endif
+}
+
+SUB_UNSAFE static SUB_U8_SINGLE
+sub_u8_single(SUB_U8_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_UCHAR *, p);
+#else
+  return p;
+#endif
+}
+
+SUB_UNSAFE static SUB_SIZE_VIEW
+sub_size_view(PCRE2_SIZE *p, PCRE2_SIZE count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SIZE *, p, count * sizeof(*p));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+SUB_UNSAFE static SUB_SIZE_VIEW
+sub_size_view_raw(SUB_SIZE_RAW p, PCRE2_SIZE count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SIZE *, p, count * sizeof(*p));
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+SUB_UNSAFE static SUB_SIZE_SINGLE
+sub_size_single(SUB_SIZE_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_SIZE *, p);
+#else
+  return p;
+#endif
+}
+
+SUB_UNSAFE static SUB_BYTE_VIEW
+sub_match_data_bytes_view(const pcre2_match_data *p, PCRE2_SIZE offset, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  SUB_BYTE_RAW q = (SUB_BYTE_RAW)p;
+  q += offset;
+  return __unsafe_forge_bidi_indexable(const uint8_t *, q, length);
+#else
+  (void)length;
+  return (const uint8_t *)p + offset;
+#endif
+}
+
+SUB_UNSAFE static SUB_U8_VIEW
+sub_match_data_bytes_view_mutable(pcre2_match_data *p, PCRE2_SIZE offset, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  SUB_U8_RAW q = (SUB_U8_RAW)p;
+  q += offset;
+  return __unsafe_forge_bidi_indexable(PCRE2_UCHAR *, q, length);
+#else
+  (void)length;
+  return (PCRE2_UCHAR *)p + offset;
+#endif
+}
+
+SUB_UNSAFE static void
+sub_clear_heapframes(pcre2_match_data *match_data)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  match_data->heapframes = NULL;
+#else
+  match_data->heapframes = NULL;
+#endif
+}
+
+static int
+sub_match_call(const pcre2_code *code, SUB_SPTR_SINGLE SUB_NULLABLE subject, PCRE2_SIZE length,
+               PCRE2_SIZE start_offset, uint32_t options, pcre2_match_data *match_data,
+               pcre2_match_context *SUB_NULLABLE mcontext)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  SUB_SPTR_RAW raw;
+  SUB_UNSAFE {
+    raw = __unsafe_forge_single(PCRE2_SPTR, subject);
+    return pcre2_match(code, raw, length, start_offset, options, match_data, mcontext);
+  }
+#else
+  return pcre2_match(code, subject, length, start_offset, options, match_data, mcontext);
+#endif
+}
+
+SUB_UNSAFE static BOOL
+sub_subject_equal(SUB_SPTR_VIEW subject, const pcre2_match_data *match_data, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  if (length == 0)
+    return TRUE;
+  if (match_data->subject == NULL)
+    return FALSE;
+  SUB_SPTR_VIEW other = sub_sptr_view(match_data->subject, length);
+  return memcmp(subject, other, CU2BYTES(length)) == 0;
+#else
+  return length == 0 || memcmp(subject, match_data->subject, CU2BYTES(length)) == 0;
+#endif
+}
+
+SUB_UNSAFE static SUB_SPTR_NULL_VIEW
+sub_mark_view(pcre2_match_data *match_data, PCRE2_SIZE *length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  SUB_SPTR_SINGLE mark = pcre2_get_mark(match_data);
+  if (mark == NULL)
+  {
+    *length = 0;
+    return NULL;
+  }
+  SUB_SPTR_RAW raw_mark = (SUB_SPTR_RAW)mark;
+  *length = (PCRE2_SIZE)raw_mark[-1];
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, mark, *length * sizeof(*mark));
+#else
+  PCRE2_SPTR mark = pcre2_get_mark(match_data);
+  if (mark == NULL)
+  {
+    *length = 0;
+    return NULL;
+  }
+  *length = mark[-1];
+  return mark;
+#endif
+}
+
+SUB_UNSAFE static int
+sub_name_table_scan(const pcre2_code *code, PCRE2_SPTR name, SUB_SPTR_VIEW *first_out,
+                    SUB_SPTR_VIEW *last_out)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  SUB_SPTR_SINGLE first;
+  SUB_SPTR_SINGLE last;
+  int rc = pcre2_substring_nametable_scan(code, name, &first, &last);
+  if (rc > 0)
+  {
+    SUB_SPTR_RAW raw_first = (SUB_SPTR_RAW)first;
+    SUB_SPTR_RAW raw_last = (SUB_SPTR_RAW)last;
+    PCRE2_SIZE count = (PCRE2_SIZE)(raw_last - raw_first) / (PCRE2_SIZE)rc + 1;
+    *first_out = __unsafe_forge_bidi_indexable(PCRE2_SPTR, first,
+                                               CU2BYTES(count * (PCRE2_SIZE)rc));
+    *last_out = __unsafe_forge_bidi_indexable(PCRE2_SPTR, last, CU2BYTES((PCRE2_SIZE)rc));
+  }
+  return rc;
+#else
+  return pcre2_substring_nametable_scan(code, name, first_out, last_out);
+#endif
+}
+
+SUB_UNSAFE static int
+sub_check_escape(SUB_SPTR_VIEW *ptrptr, SUB_SPTR_VIEW ptrend, uint32_t *ch, int *errorcode,
+                 uint32_t overall_options, uint32_t extra_options, uint32_t top_bracket,
+                 BOOL test, compile_block * SUB_NULLABLE cb)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  SUB_SPTR_SINGLE p = sub_sptr_single(*ptrptr);
+  SUB_SPTR_SINGLE end = sub_sptr_single(ptrend);
+  int rc = PRIV(check_escape)(&p, end, ch, errorcode, overall_options, extra_options,
+                              top_bracket, test, cb);
+  SUB_SPTR_RAW raw_p = (SUB_SPTR_RAW)p;
+  SUB_SPTR_RAW raw_end = (SUB_SPTR_RAW)ptrend;
+  *ptrptr = __unsafe_forge_bidi_indexable(PCRE2_SPTR, p,
+                                          (PCRE2_SIZE)(raw_end - raw_p) * sizeof(*p));
+  return rc;
+#else
+  return PRIV(check_escape)(ptrptr, ptrend, ch, errorcode, overall_options, extra_options,
+                            top_bracket, test, cb);
+#endif
+}
+
+SUB_UNSAFE static PCRE2_SIZE
+sub_call_case_callout(PCRE2_SIZE (*callout)(PCRE2_SPTR, PCRE2_SIZE, PCRE2_UCHAR *, PCRE2_SIZE,
+                                           int, void *),
+                      SUB_SPTR_VIEW input, PCRE2_SIZE input_len, SUB_U8_VIEW output,
+                      PCRE2_SIZE output_cap, int to_case, SUB_VOID_NULL_SINGLE data)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return callout(sub_sptr_single(input), input_len, sub_u8_single(output), output_cap, to_case,
+                 data);
+#else
+  return callout(input, input_len, output, output_cap, to_case, data);
+#endif
+}
+
 
 
 #define PTR_STACK_SIZE 20
@@ -74,18 +471,18 @@ Returns:    0 on success
 */
 
 static int
-find_text_end(const pcre2_code *code, PCRE2_SPTR *ptrptr, PCRE2_SPTR ptrend, BOOL last)
+find_text_end(const pcre2_code *code, SUB_SPTR_VIEW *ptrptr, SUB_SPTR_VIEW ptrend, BOOL last)
 {
   int rc = 0;
   uint32_t nestlevel = 0;
   BOOL literal = FALSE;
-  PCRE2_SPTR ptr = *ptrptr;
+  SUB_SPTR_VIEW ptr = *ptrptr;
 
   for (; ptr < ptrend; ptr++)
   {
     if (literal)
     {
-      if (ptr[0] == CHAR_BACKSLASH && ptr < ptrend - 1 && ptr[1] == CHAR_E)
+      if (ptr[0] == CHAR_BACKSLASH && ptr + 1 < ptrend && ptr[1] == CHAR_E)
       {
         literal = FALSE;
         ptr += 1;
@@ -106,7 +503,7 @@ find_text_end(const pcre2_code *code, PCRE2_SPTR *ptrptr, PCRE2_SPTR ptrend, BOO
 
     else if (*ptr == CHAR_DOLLAR_SIGN)
     {
-      if (ptr < ptrend - 1 && ptr[1] == CHAR_LEFT_CURLY_BRACKET)
+      if (ptr + 1 < ptrend && ptr[1] == CHAR_LEFT_CURLY_BRACKET)
       {
         nestlevel++;
         ptr += 1;
@@ -115,7 +512,7 @@ find_text_end(const pcre2_code *code, PCRE2_SPTR *ptrptr, PCRE2_SPTR ptrend, BOO
 
     else if (*ptr == CHAR_BACKSLASH)
     {
-      if (ptr < ptrend - 1)
+      if (ptr + 1 < ptrend)
       {
         switch (ptr[1])
         {
@@ -131,7 +528,7 @@ find_text_end(const pcre2_code *code, PCRE2_SPTR *ptrptr, PCRE2_SPTR ptrend, BOO
       ptr += 1; // Must point after \ (backslash)
       int errorcode;
       uint32_t ch;
-      int erc = PRIV(check_escape)(&ptr, ptrend, &ch, &errorcode, code->overall_options,
+      int erc = sub_check_escape(&ptr, ptrend, &ch, &errorcode, code->overall_options,
                                    code->extra_options, code->top_bracket, FALSE, NULL);
       if (errorcode != 0)
       {
@@ -202,10 +599,10 @@ Returns:    TRUE if a name was read
 */
 
 static BOOL
-read_name_subst(PCRE2_SPTR *ptrptr, PCRE2_SPTR ptrend, BOOL utf, const uint8_t *ctypes)
+read_name_subst(SUB_SPTR_VIEW *ptrptr, SUB_SPTR_VIEW ptrend, BOOL utf, SUB_BYTE_VIEW ctypes)
 {
-  PCRE2_SPTR ptr = *ptrptr;
-  PCRE2_SPTR nameptr = ptr;
+  SUB_SPTR_VIEW ptr = *ptrptr;
+  SUB_SPTR_VIEW nameptr = ptr;
 
   if (ptr >= ptrend) // No characters in name
     goto FAILED;
@@ -383,14 +780,15 @@ invalid sequence read by GETCHARINC_INVALID is copied unchanged, and counts as
 one character that has no case. */
 
 static PCRE2_SIZE
-default_substitute_case_callout(PCRE2_SPTR input, PCRE2_SIZE input_len, PCRE2_UCHAR *output,
+default_substitute_case_callout(SUB_SPTR_VIEW input, PCRE2_SIZE input_len, SUB_U8_VIEW output,
                                 PCRE2_SIZE output_cap, case_state *state, const pcre2_code *code)
 {
-  PCRE2_SPTR input_end = input + input_len;
+  SUB_SPTR_VIEW input_end = input + input_len;
   BOOL next_to_upper;
   BOOL rest_to_upper;
   BOOL overflow = FALSE;
   PCRE2_SIZE written = 0;
+  SUB_BYTE_VIEW tables = sub_byte_view(code->tables, TABLES_LENGTH);
 
   /* Helpful simplifying invariant: input and output are disjoint buffers.
   I believe that this code is technically undefined behaviour, because the two
@@ -443,7 +841,7 @@ default_substitute_case_callout(PCRE2_SPTR input, PCRE2_SIZE input_len, PCRE2_UC
     uint32_t ch;
 
 #ifdef SUPPORT_UNICODE
-    PCRE2_SPTR ch_start = input;
+    SUB_SPTR_VIEW ch_start = input;
 
     if (utf)
       GETCHARINC_INVALID(ch, input, input_end);
@@ -472,9 +870,9 @@ default_substitute_case_callout(PCRE2_SPTR input, PCRE2_SIZE input_len, PCRE2_UC
 #endif
         if (MAX_255(ch))
     {
-      if (((code->tables + cbits_offset + (next_to_upper ? cbit_upper : cbit_lower))[ch / 8] &
+      if (((tables + cbits_offset + (next_to_upper ? cbit_upper : cbit_lower))[ch / 8] &
            (1u << (ch % 8))) == 0)
-        ch = (code->tables + fcc_offset)[ch];
+        ch = (tables + fcc_offset)[ch];
     }
 
     PCRE2_UCHAR temp[6];
@@ -540,14 +938,18 @@ those are not operations defined by Unicode. Instead the user callout simply
 needs to provide the three Unicode primitives: lower, upper, titlecase. */
 
 static PCRE2_SIZE
-do_case_copy(PCRE2_UCHAR *input_output, PCRE2_SIZE input_len, PCRE2_SIZE output_cap,
+do_case_copy(SUB_U8_VIEW input_output, PCRE2_SIZE input_len, PCRE2_SIZE output_cap,
              case_state *state, BOOL utf,
              PCRE2_SIZE (*substitute_case_callout)(PCRE2_SPTR, PCRE2_SIZE, PCRE2_UCHAR *,
                                                    PCRE2_SIZE, int, void *),
-             void *substitute_case_callout_data)
+             SUB_VOID_NULL_SINGLE substitute_case_callout_data)
 {
-  PCRE2_SPTR input = input_output;
-  PCRE2_UCHAR *output = input_output;
+  SUB_SPTR_VIEW input = sub_sptr_from_u8_view(input_output, input_len);
+  /* A case callout can move rest within the output buffer.  Keep the
+     logical input view bounded by input_len, but retain the storage view
+     for that movement. */
+  SUB_SPTR_VIEW input_storage = input_output;
+  SUB_U8_VIEW output = input_output;
   int ch1_to_case;
   int rest_to_case;
 
@@ -574,8 +976,9 @@ do_case_copy(PCRE2_UCHAR *input_output, PCRE2_SIZE input_len, PCRE2_SIZE output_
 
     if (state->single_char == FALSE)
     {
-      PCRE2_SIZE rc = substitute_case_callout(input, input_len, output, output_cap, state->to_case,
-                                              substitute_case_callout_data);
+      PCRE2_SIZE rc = sub_call_case_callout(substitute_case_callout, input, input_len, output,
+                                             output_cap, state->to_case,
+                                             substitute_case_callout_data);
 
       if (state->to_case == PCRE2_SUBSTITUTE_CASE_TITLE_FIRST)
         state->to_case = PCRE2_SUBSTITUTE_CASE_LOWER;
@@ -599,7 +1002,7 @@ do_case_copy(PCRE2_UCHAR *input_output, PCRE2_SIZE input_len, PCRE2_SIZE output_
   PCRE2_UCHAR ch1[6];
   PCRE2_SIZE ch1_len;
   {
-    PCRE2_SPTR ch_end = input;
+    SUB_SPTR_VIEW ch_end = input;
     uint32_t ch;
 
 #ifdef SUPPORT_UNICODE
@@ -614,7 +1017,7 @@ do_case_copy(PCRE2_UCHAR *input_output, PCRE2_SIZE input_len, PCRE2_SIZE output_
     memcpy(ch1, input, CU2BYTES(ch1_len));
   }
 
-  PCRE2_SPTR rest = input + ch1_len;
+  SUB_SPTR_VIEW rest = input_storage + ch1_len;
   PCRE2_SIZE rest_len = input_len - ch1_len;
   PCRE2_SIZE rc;
   BOOL ch1_overflow = FALSE;
@@ -633,8 +1036,8 @@ do_case_copy(PCRE2_UCHAR *input_output, PCRE2_SIZE input_len, PCRE2_SIZE output_
 
     while (TRUE)
     {
-      rc = substitute_case_callout(ch1, ch1_len, output, ch1_cap, ch1_to_case,
-                                   substitute_case_callout_data);
+      rc = sub_call_case_callout(substitute_case_callout, sub_sptr_view(ch1, ch1_len), ch1_len,
+                                 output, ch1_cap, ch1_to_case, substitute_case_callout_data);
       if (rc == ~(PCRE2_SIZE)0)
         return rc;
 
@@ -650,7 +1053,7 @@ do_case_copy(PCRE2_UCHAR *input_output, PCRE2_SIZE input_len, PCRE2_SIZE output_
       /* Move the rest to the right, to make room for expanding ch1. */
 
       memmove(input_output + rc, rest, CU2BYTES(rest_len));
-      rest = input + rc;
+      rest = input_storage + rc;
 
       ch1_cap = rc;
 
@@ -676,9 +1079,10 @@ do_case_copy(PCRE2_UCHAR *input_output, PCRE2_SIZE input_len, PCRE2_SIZE output_
   {
     PCRE2_UCHAR dummy[1];
 
-    rc2 = substitute_case_callout(rest, rest_len, ch1_overflow ? dummy : output + rc,
-                                  ch1_overflow ? 0u : output_cap - rc, rest_to_case,
-                                  substitute_case_callout_data);
+    rc2 = sub_call_case_callout(substitute_case_callout, rest, rest_len,
+                                ch1_overflow ? sub_u8_view(dummy, 1) : output + rc,
+                                ch1_overflow ? 0u : output_cap - rc, rest_to_case,
+                                substitute_case_callout_data);
     if (rc2 == ~(PCRE2_SIZE)0)
       return rc2;
 
@@ -757,7 +1161,7 @@ length. */
     else                                                                       \
     {                                                                          \
       if (chkmc_length != 0)                                                   \
-        memcpy(buffer + buff_offset, from, CU2BYTES(chkmc_length));            \
+        memcpy(buffer_view + buff_offset, from, CU2BYTES(chkmc_length));            \
       buff_offset += chkmc_length;                                             \
       lengthleft -= chkmc_length;                                              \
     }                                                                          \
@@ -790,7 +1194,7 @@ not overlap, because our default handler does not support this. */
 
 #define CHECKCASECPY_DEFAULT(from, length_)                                                    \
   CHECKCASECPY_BASE(length_, {                                                                 \
-    chkcc_rc = default_substitute_case_callout(from, chkcc_length, buffer + buff_offset,       \
+    chkcc_rc = default_substitute_case_callout(from, chkcc_length, buffer_view + buff_offset,       \
                                                overflowed ? 0 : lengthleft, &forcecase, code); \
     if (overflowed)                                                                            \
     {                                                                                          \
@@ -803,7 +1207,7 @@ not overlap, because our default handler does not support this. */
 
 #define CHECKCASECPY_CALLOUT(length_)                                                        \
   CHECKCASECPY_BASE(length_, {                                                               \
-    chkcc_rc = do_case_copy(buffer + buff_offset, chkcc_length, lengthleft, &forcecase, utf, \
+    chkcc_rc = do_case_copy(buffer_view + buff_offset, chkcc_length, lengthleft, &forcecase, utf, \
                             substitute_case_callout, substitute_case_callout_data);          \
     if (chkcc_rc == ~(PCRE2_SIZE)0)                                                          \
       goto CASEERROR;                                                                        \
@@ -841,9 +1245,9 @@ a case-forcing callout. */
 /* Here's the function */
 
 PCRE2_EXP_DEFN int PCRE2_CALL_CONVENTION
-pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
-                 PCRE2_SIZE start_offset, uint32_t options, pcre2_match_data *match_data,
-                 pcre2_match_context *mcontext, PCRE2_SPTR replacement, PCRE2_SIZE rlength,
+pcre2_substitute(const pcre2_code *code, PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE subject,
+                 PCRE2_SIZE length, PCRE2_SIZE start_offset, uint32_t options, pcre2_match_data *match_data,
+                 pcre2_match_context *mcontext, PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE replacement, PCRE2_SIZE rlength,
                  PCRE2_UCHAR *buffer, PCRE2_SIZE *blength)
 {
   int rc;
@@ -852,13 +1256,13 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
   BOOL overflowed = FALSE;
   PCRE2_UCHAR null_str[1] = { 0xcd };
   PCRE2_UCHAR null_buffer[1] = { 0xcd };
-  PCRE2_SPTR original_subject = subject;
-  PCRE2_UCHAR *original_buffer = buffer;
+  SUB_SPTR_SINGLE original_subject = sub_original_subject(subject);
+  SUB_U8_SINGLE original_buffer = buffer;
   PCRE2_SIZE extra_needed = 0;
   PCRE2_SIZE ovecsave[2] = { 0, 0 };
   PCRE2_SIZE (*substitute_case_callout)(PCRE2_SPTR, PCRE2_SIZE, PCRE2_UCHAR *, PCRE2_SIZE, int,
                                         void *) = NULL;
-  void *substitute_case_callout_data = NULL;
+  SUB_VOID_NULL_SINGLE substitute_case_callout_data = NULL;
 
   if (code == NULL || blength == NULL)
     return PCRE2_ERROR_NULL;
@@ -912,8 +1316,7 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
   }
 
   if (rlength == PCRE2_ZERO_TERMINATED)
-    rlength = PRIV(strlen)(replacement);
-  PCRE2_SPTR repend = replacement + rlength;
+    rlength = sub_strlen(replacement);
 
   /* A NULL subject of zero length is treated as an empty string. Note that arithmetic
   on a NULL pointer (even adding zero) is undefined behaviour in C. However, we must
@@ -928,7 +1331,11 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
   }
 
   if (length == PCRE2_ZERO_TERMINATED)
-    length = PRIV(strlen)(subject);
+    length = sub_strlen(subject);
+
+  /* Both input lengths are now effective; only then create bounded views. */
+  SUB_SPTR_VIEW replacement_view = sub_public_sptr_view(replacement, rlength);
+  SUB_SPTR_VIEW repend = replacement_view + rlength;
 
   /* A NULL output buffer of zero length is permitted: it is the natural way to
   ask for the required size with PCRE2_SUBSTITUTE_OVERFLOW_LENGTH. */
@@ -942,6 +1349,9 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
 
   /* Check for using a match that has already happened. Note that the subject
   pointer in the match data may be NULL after a no-match. */
+
+  SUB_SPTR_VIEW subject_view = sub_public_sptr_view(subject, length);
+  SUB_U8_VIEW buffer_view = sub_u8_view(buffer, buff_length);
 
   BOOL use_existing_match = ((options & PCRE2_SUBSTITUTE_MATCHED) != 0);
   BOOL replacement_only = ((options & PCRE2_SUBSTITUTE_REPLACEMENT_ONLY) != 0);
@@ -982,7 +1392,7 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
     if (length != match_data->subject_length ||
         !(original_subject == match_data->subject ||
           ((match_data->flags & PCRE2_MD_COPIED_SUBJECT) != 0 &&
-           (length == 0 || memcmp(subject, match_data->subject, CU2BYTES(length)) == 0))))
+           (sub_subject_equal(subject_view, match_data, length)))))
       return PCRE2_ERROR_DIFFSUBSSUBJECT;
 
     if (start_offset != match_data->start_offset)
@@ -1009,8 +1419,10 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
   if (match_data == NULL)
   {
     pcre2_general_context gcontext;
-    gcontext.memctl = (mcontext == NULL) ? ((pcre2_real_code *)code)->memctl
-                                         : ((pcre2_real_match_context *)mcontext)->memctl;
+      gcontext.memctl.malloc = (mcontext == NULL) ? code->memctl.malloc : mcontext->memctl.malloc;
+      gcontext.memctl.free = (mcontext == NULL) ? code->memctl.free : mcontext->memctl.free;
+      gcontext.memctl.memory_data =
+          (mcontext == NULL) ? code->memctl.memory_data : mcontext->memctl.memory_data;
     match_data = internal_match_data = pcre2_match_data_create_from_pattern(code, &gcontext);
     if (internal_match_data == NULL)
       return PCRE2_ERROR_NOMEMORY;
@@ -1019,17 +1431,21 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
   else if (use_existing_match)
   {
     pcre2_general_context gcontext;
-    gcontext.memctl = (mcontext == NULL) ? ((pcre2_real_code *)code)->memctl
-                                         : ((pcre2_real_match_context *)mcontext)->memctl;
+      gcontext.memctl.malloc = (mcontext == NULL) ? code->memctl.malloc : mcontext->memctl.malloc;
+      gcontext.memctl.free = (mcontext == NULL) ? code->memctl.free : mcontext->memctl.free;
+      gcontext.memctl.memory_data =
+          (mcontext == NULL) ? code->memctl.memory_data : mcontext->memctl.memory_data;
     int pairs = (code->top_bracket + 1 < match_data->oveccount) ? code->top_bracket + 1
                                                                 : match_data->oveccount;
     internal_match_data = pcre2_match_data_create(match_data->oveccount, &gcontext);
     if (internal_match_data == NULL)
       return PCRE2_ERROR_NOMEMORY;
-    memcpy(internal_match_data, match_data,
-           offsetof(pcre2_match_data, ovector) + 2 * pairs * sizeof(PCRE2_SIZE));
+    PCRE2_SIZE copy_size = offsetof(pcre2_match_data, ovector) +
+                           2 * (PCRE2_SIZE)pairs * sizeof(PCRE2_SIZE);
+    memcpy(sub_match_data_bytes_view_mutable(internal_match_data, 0, copy_size),
+           sub_match_data_bytes_view(match_data, 0, copy_size), copy_size);
     internal_match_data->memctl = gcontext.memctl;
-    internal_match_data->heapframes = NULL;
+    sub_clear_heapframes(internal_match_data);
     internal_match_data->heapframes_size = 0;
     /* Ensure that the subject is not freed when internal_match_data is */
     internal_match_data->flags &= ~PCRE2_MD_COPIED_SUBJECT;
@@ -1043,8 +1459,9 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
 
   /* Remember ovector details */
 
-  PCRE2_SIZE *ovector = pcre2_get_ovector_pointer(match_data);
   uint32_t ovector_count = pcre2_get_ovector_count(match_data);
+  SUB_SIZE_VIEW ovector =
+      sub_size_view_raw(pcre2_get_ovector_pointer(match_data), 2 * (PCRE2_SIZE)ovector_count);
 
   /* Fixed things in the callout block */
 
@@ -1052,7 +1469,7 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
   scb.version = 0;
   scb.input = original_subject;
   scb.output = (PCRE2_SPTR)original_buffer;
-  scb.ovector = ovector;
+  scb.ovector = sub_size_single(ovector);
 
   /* Check UTF replacement string if necessary. */
 
@@ -1060,7 +1477,7 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
   if (utf && (options & PCRE2_NO_UTF_CHECK) == 0)
   {
     PCRE2_SIZE erroroffset_ignored;
-    rc = PRIV(valid_utf)(replacement, rlength, &erroroffset_ignored);
+    rc = PRIV(valid_utf)(replacement_view, rlength, &erroroffset_ignored);
     if (rc != 0)
       goto EXIT;
   }
@@ -1082,18 +1499,18 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
   /* Copy up to the start offset, unless only the replacement is required. */
 
   if (!replacement_only)
-    CHECKMEMCPY(subject, start_offset);
+    CHECKMEMCPY(subject_view, start_offset);
 
   /* Loop for global substituting. If PCRE2_SUBSTITUTE_MATCHED is set, the first
   match is taken from the match_data that was passed in. */
 
   PCRE2_UCHAR temp[6];
-  PCRE2_SPTR ptr;
+  SUB_SPTR_VIEW ptr;
   PCRE2_SIZE fraglength;
   int subs = 0;
   for (;;)
   {
-    PCRE2_SPTR ptrstack[PTR_STACK_SIZE];
+    SUB_SPTR_VIEW ptrstack[PTR_STACK_SIZE];
     uint32_t ptrstackptr = 0;
     case_state forcecase = { PCRE2_SUBSTITUTE_CASE_NONE, FALSE };
     BOOL escaped_literal = FALSE;
@@ -1107,7 +1524,7 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
     }
     else
     {
-      rc = pcre2_match(code, original_subject, length, start_offset, options | goptions, match_data,
+      rc = sub_match_call(code, original_subject, length, start_offset, options | goptions, match_data,
                        mcontext);
     }
 
@@ -1183,7 +1600,7 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
       rc = ovector_count;
     fraglength = ovector[0] - start_offset;
     if (!replacement_only)
-      CHECKMEMCPY(subject + start_offset, fraglength);
+      CHECKMEMCPY(subject_view + start_offset, fraglength);
     scb.output_offsets[0] = buff_offset;
     scb.oveccount = rc;
     PCRE2_SIZE sub_start_extra_needed = extra_needed;
@@ -1191,7 +1608,7 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
     /* Process the replacement string. If the entire replacement is literal, just
     copy it with length check. */
 
-    ptr = replacement;
+    ptr = replacement_view;
     if ((suboptions & PCRE2_SUBSTITUTE_LITERAL) != 0)
     {
       CHECKMEMCPY(ptr, rlength);
@@ -1208,10 +1625,10 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
         uint32_t ch;
         int group;
         uint32_t special;
-        PCRE2_SPTR text1_start = NULL;
-        PCRE2_SPTR text1_end = NULL;
-        PCRE2_SPTR text2_start = NULL;
-        PCRE2_SPTR text2_end = NULL;
+        SUB_SPTR_VIEW text1_start = replacement_view;
+        SUB_SPTR_VIEW text1_end = replacement_view;
+        SUB_SPTR_VIEW text2_start = replacement_view;
+        SUB_SPTR_VIEW text2_end = replacement_view;
         PCRE2_UCHAR name[MAX_NAME_SIZE + 1];
 
         /* If at the end of a nested substring, pop the stack. */
@@ -1229,7 +1646,7 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
 
         if (escaped_literal)
         {
-          if (ptr[0] == CHAR_BACKSLASH && ptr < repend - 1 && ptr[1] == CHAR_E)
+          if (ptr[0] == CHAR_BACKSLASH && ptr + 1 < repend && ptr[1] == CHAR_E)
           {
             escaped_literal = FALSE;
             ptr += 2;
@@ -1252,16 +1669,16 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
             goto LOADLITERAL;
 
           special = 0;
-          text1_start = NULL;
-          text1_end = NULL;
-          text2_start = NULL;
-          text2_end = NULL;
+          text1_start = replacement_view;
+          text1_end = replacement_view;
+          text2_start = replacement_view;
+          text2_end = replacement_view;
           group = -1;
           BOOL inparens = FALSE;
           BOOL inangle = FALSE;
           BOOL star = FALSE;
-          PCRE2_SPTR subptr = NULL;
-          PCRE2_SPTR subptrend = NULL;
+          SUB_SPTR_VIEW subptr = subject_view;
+          SUB_SPTR_VIEW subptrend = subject_view;
 
           /* Special $ sequences, as supported by Perl, JavaScript, .NET and others. */
           if (next == CHAR_AMPERSAND)
@@ -1287,8 +1704,8 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
 
             if (next == CHAR_GRAVE_ACCENT)
             {
-              subptr = subject;
-              subptrend = subject + ovector[0];
+              subptr = subject_view;
+              subptrend = subject_view + ovector[0];
             }
             else
             {
@@ -1298,8 +1715,8 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
                 goto PTREXIT;
               }
 
-              subptr = subject + ovector[1];
-              subptrend = subject + length;
+              subptr = subject_view + ovector[1];
+              subptrend = subject_view + length;
             }
 
             goto SUBPTR_SUBSTITUTE;
@@ -1316,8 +1733,8 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
               goto PTREXIT;
             }
 
-            subptr = subject;
-            subptrend = subject + length;
+            subptr = subject_view;
+            subptrend = subject_view + length;
             goto SUBPTR_SUBSTITUTE;
           }
 
@@ -1424,8 +1841,8 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
           }
           else
           {
-            PCRE2_SPTR name_start = ptr;
-            if (!read_name_subst(&ptr, repend, utf, code->tables + ctypes_offset))
+            SUB_SPTR_VIEW name_start = ptr;
+            if (!read_name_subst(&ptr, repend, utf, sub_tables_view(code, ctypes_offset, 256)))
               goto BAD;
             PCRE2_SIZE name_len = ptr - name_start;
             memcpy(name, name_start, CU2BYTES(name_len));
@@ -1440,7 +1857,7 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
 
           if (inparens)
           {
-            if ((suboptions & PCRE2_SUBSTITUTE_EXTENDED) != 0 && !star && ptr < repend - 2 &&
+            if ((suboptions & PCRE2_SUBSTITUTE_EXTENDED) != 0 && !star && ptr + 2 < repend &&
                 *ptr == CHAR_COLON)
             {
               special = *(++ptr);
@@ -1492,12 +1909,10 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
           {
             if (PRIV(strcmp_c8)(name, STRING_MARK) == 0)
             {
-              PCRE2_SPTR mark = pcre2_get_mark(match_data);
+              SUB_SPTR_NULL_VIEW mark = sub_mark_view(match_data, &fraglength);
               if (mark != NULL)
               {
-                /* Peek backwards one code unit to obtain the length of the mark.
-                It can (theoretically) contain an embedded NUL. */
-                fraglength = mark[-1];
+                /* The helper obtains the mark length from the preceding code unit. */
                 if (forcecase.to_case != PCRE2_SUBSTITUTE_CASE_NONE &&
                     substitute_case_callout == NULL)
                   CHECKCASECPY_DEFAULT(mark, fraglength);
@@ -1522,8 +1937,8 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
 
             if (group < 0)
             {
-              PCRE2_SPTR first, last;
-              rc = pcre2_substring_nametable_scan(code, name, &first, &last);
+              SUB_SPTR_VIEW first, last;
+              rc = sub_name_table_scan(code, name, &first, &last);
               if (rc == PCRE2_ERROR_NOSUBSTRING &&
                   (suboptions & PCRE2_SUBSTITUTE_UNKNOWN_UNSET) != 0)
               {
@@ -1533,7 +1948,7 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
               {
                 if (rc < 0)
                   goto PTREXIT;
-                for (PCRE2_SPTR entry = first; entry <= last; entry += rc)
+                for (SUB_SPTR_VIEW entry = first; entry <= last; entry += rc)
                 {
                   uint32_t ng = GET2(entry, 0);
                   if (ng < ovector_count)
@@ -1615,8 +2030,8 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
             /* Otherwise we have a literal substitution of a group's contents. */
 
           LITERAL_SUBSTITUTE:
-            subptr = subject + ovector[group * 2];
-            subptrend = subject + ovector[group * 2 + 1];
+            subptr = subject_view + ovector[group * 2];
+            subptrend = subject_view + ovector[group * 2 + 1];
 
             /* Substitute a literal string, possibly forcing alphabetic case. */
 
@@ -1637,7 +2052,7 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
         {
           case_state new_forcecase = { PCRE2_SUBSTITUTE_CASE_NONE, FALSE };
 
-          if (ptr < repend - 1)
+          if (ptr + 1 < repend)
           {
             switch (ptr[1])
             {
@@ -1707,7 +2122,7 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
 
           ptr++; // Point after \ (backslash)
           int errorcode;
-          rc = PRIV(check_escape)(&ptr, repend, &ch, &errorcode, code->overall_options,
+          rc = sub_check_escape(&ptr, repend, &ch, &errorcode, code->overall_options,
                                   code->extra_options, code->top_bracket, FALSE, NULL);
           if (errorcode != 0)
             goto BADESCAPE;
@@ -1757,8 +2172,8 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
                 goto BADESCAPE;
               ++ptr;
 
-              PCRE2_SPTR name_start = ptr;
-              if (!read_name_subst(&ptr, repend, utf, code->tables + ctypes_offset))
+              SUB_SPTR_VIEW name_start = ptr;
+              if (!read_name_subst(&ptr, repend, utf, sub_tables_view(code, ctypes_offset, 256)))
                 goto BADESCAPE;
               PCRE2_SIZE name_len = ptr - name_start;
 
@@ -1789,7 +2204,7 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
 
         else
         {
-          PCRE2_SPTR ch_start;
+          SUB_SPTR_VIEW ch_start;
 
         LOADLITERAL:
           ch_start = ptr;
@@ -1837,7 +2252,7 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
           buff_offset -= newlength;
           lengthleft += newlength;
           if (!replacement_only)
-            CHECKMEMCPY(subject + ovector[0], oldlength);
+            CHECKMEMCPY(subject_view + ovector[0], oldlength);
 
           /* A negative return means do not do any more. */
 
@@ -1908,7 +2323,7 @@ pcre2_substitute(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length,
   if (!replacement_only)
   {
     fraglength = length - start_offset;
-    CHECKMEMCPY(subject + start_offset, fraglength);
+    CHECKMEMCPY(subject_view + start_offset, fraglength);
   }
 
   temp[0] = 0;
@@ -1967,7 +2382,7 @@ BADESCAPE:
   rc = PCRE2_ERROR_BADREPESCAPE;
 
 PTREXIT:
-  *blength = (PCRE2_SIZE)(ptr - replacement);
+  *blength = (PCRE2_SIZE)(ptr - replacement_view);
   goto EXIT;
 }
 

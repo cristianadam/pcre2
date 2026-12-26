@@ -651,9 +651,9 @@ typedef struct pcre2_real_general_context {
 
 typedef struct pcre2_real_compile_context {
   pcre2_memctl memctl;
-  int (*stack_guard)(uint32_t, void *);
-  void *stack_guard_data;
-  const uint8_t *tables;
+  int (*PCRE2_NULLABLE stack_guard)(uint32_t, void *PCRE2_NULLABLE);
+  void *PCRE2_NULLABLE stack_guard_data;
+  const uint8_t *PCRE2_NULLABLE tables;
   PCRE2_SIZE max_pattern_length;
   PCRE2_SIZE max_pattern_compiled_length;
   uint16_t bsr_convention;
@@ -669,16 +669,16 @@ typedef struct pcre2_real_compile_context {
 typedef struct pcre2_real_match_context {
   pcre2_memctl memctl;
 #ifdef SUPPORT_JIT
-  pcre2_jit_callback jit_callback;
-  void *jit_callback_data;
+  pcre2_jit_callback PCRE2_NULLABLE jit_callback;
+  void *PCRE2_NULLABLE jit_callback_data;
 #endif
-  int (*callout)(pcre2_callout_block *, void *);
-  void *callout_data;
-  int (*substitute_callout)(pcre2_substitute_callout_block *, void *);
-  void *substitute_callout_data;
-  PCRE2_SIZE (*substitute_case_callout)(PCRE2_SPTR, PCRE2_SIZE, PCRE2_UCHAR *, PCRE2_SIZE, int,
-                                        void *);
-  void *substitute_case_callout_data;
+  int (*PCRE2_NULLABLE callout)(pcre2_callout_block *, void *PCRE2_NULLABLE callout_data);
+  void *PCRE2_NULLABLE callout_data;
+  int (*PCRE2_NULLABLE substitute_callout)(pcre2_substitute_callout_block *, void *PCRE2_NULLABLE);
+  void *PCRE2_NULLABLE substitute_callout_data;
+  PCRE2_SIZE (*PCRE2_NULLABLE substitute_case_callout)(PCRE2_SPTR, PCRE2_SIZE, PCRE2_UCHAR *, PCRE2_SIZE, int,
+                                        void *PCRE2_NULLABLE);
+  void *PCRE2_NULLABLE substitute_case_callout_data;
   PCRE2_SIZE offset_limit;
   uint32_t heap_limit;
   uint32_t match_limit;
@@ -705,7 +705,7 @@ file is included multiple times by pcre2test. */
 typedef struct pcre2_real_code {
   pcre2_memctl memctl;            // Memory control fields
   const uint8_t *tables;          // The character tables
-  void *executable_jit;           // Pointer to JIT code
+  void *PCRE2_NULLABLE executable_jit;   // Pointer to JIT code
   uint8_t start_bitmap[32];       // Bitmap for starting code unit < 256
   CODE_BLOCKSIZE_TYPE blocksize;  // Total (bytes) that was malloc-ed
   CODE_BLOCKSIZE_TYPE code_start; // Byte code start offset
@@ -743,9 +743,9 @@ struct heapframe; // Forward reference
 typedef struct pcre2_real_match_data {
   pcre2_memctl memctl;          // Memory control fields
   const pcre2_real_code *code;  // The pattern used for the match
-  PCRE2_SPTR subject;           // The subject that was matched
-  PCRE2_SPTR mark;              // Pointer to last mark
-  struct heapframe *heapframes; // Backtracking frames heap memory
+  PCRE2_SPTR PCRE2_NULLABLE subject;           // The subject that was matched
+  PCRE2_SPTR PCRE2_NULLABLE mark;              // Pointer to last mark
+  struct heapframe *PCRE2_NULLABLE heapframes; // Backtracking frames heap memory
   PCRE2_SIZE heapframes_size;   // Malloc-ed size
   PCRE2_SIZE subject_length;    // Subject length
   PCRE2_SIZE start_offset;      // Offset to start of search
@@ -757,7 +757,11 @@ typedef struct pcre2_real_match_data {
   uint16_t oveccount;           // Number of pairs
   uint32_t options;             // Options passed in to the match call
   int rc;                       // The return code from the match
-  PCRE2_SIZE ovector[131072];   // Must be last in the structure
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  PCRE2_SIZE ovector[] PCRE2_COUNTED_BY(131072); /* Must be last in the structure */
+#else
+  PCRE2_SIZE ovector[131072];       /* Must be last in the structure */
+#endif
 } pcre2_real_match_data;
 
 
@@ -771,12 +775,12 @@ typedef struct pcre2_real_match_data {
 or parsed code. */
 
 typedef struct recurse_check {
-  struct recurse_check *prev;
+  struct recurse_check *PCRE2_NULLABLE prev;
   PCRE2_SPTR group;
 } recurse_check;
 
 typedef struct parsed_recurse_check {
-  struct parsed_recurse_check *prev;
+  struct parsed_recurse_check *PCRE2_NULLABLE prev;
   uint32_t *groupptr;
 } parsed_recurse_check;
 
@@ -791,7 +795,7 @@ typedef struct recurse_cache {
 branches, for testing for left recursion while compiling. */
 
 typedef struct branch_chain {
-  struct branch_chain *outer;
+  struct branch_chain *PCRE2_NULLABLE outer;
   PCRE2_UCHAR *current_branch;
 } branch_chain;
 
@@ -811,7 +815,7 @@ typedef struct named_group {
 /* Structure for storing compile time data. */
 
 typedef struct compile_data {
-  struct compile_data *next; // Next compile data
+  struct compile_data *PCRE2_NULLABLE next; // Next compile data
 #ifdef PCRE2_DEBUG
   uint8_t type; // Debug only type of the data
 #endif
@@ -853,6 +857,9 @@ typedef struct compile_block {
   const uint8_t *ctypes;                    // Points to table of type maps
   PCRE2_UCHAR *start_workspace;             // The start of working space
   PCRE2_UCHAR *start_code;                  // The start of the compiled code
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  PCRE2_UCHAR *end_code;                    // End of the current code allocation
+#endif
   PCRE2_SPTR start_pattern;                 // The start of the pattern
   PCRE2_SPTR end_pattern;                   // The end of the pattern
   PCRE2_UCHAR *name_table;                  // The name/number table
@@ -888,8 +895,8 @@ typedef struct compile_block {
   BOOL had_recurse;                         // Had a pattern recursion or subroutine call
   BOOL had_whole_pattern_recurse;           // Had a recursion to group 0
   BOOL dupnames;                            // Duplicate names exist
-  compile_data *first_data;                 // First item in the compile data list
-  compile_data *last_data;                  // Last item in the compile data list
+  compile_data *PCRE2_NULLABLE first_data;                 // First item in the compile data list
+  compile_data *PCRE2_NULLABLE last_data;                  // Last item in the compile data list
 #ifdef SUPPORT_WIDE_CHARS
   size_t char_lists_size; // Current size of character lists
 #endif
@@ -907,11 +914,27 @@ typedef struct pcre2_real_jit_stack {
 call within the pattern when running pcre2_dfa_match(). */
 
 typedef struct dfa_recursion_info {
-  struct dfa_recursion_info *prevrec;
+  struct dfa_recursion_info *PCRE2_NULLABLE prevrec;
   PCRE2_SPTR subject_position;
   PCRE2_SPTR last_used_ptr;
   uint32_t group_num;
 } dfa_recursion_info;
+
+/* The traditional matcher keeps its cursors in bounded views when it is
+compiled by Safe C.  The annotations are private to that translation unit;
+other users of these internal structures retain the stock declarations. */
+#if defined(__SAFE_C__) && defined(PCRE2_MATCH_SAFE_C) && !defined(__INTELLISENSE__)
+typedef PCRE2_SPTR match_sptr_view __bidi_indexable;
+typedef PCRE2_SPTR _Nullable match_sptr_null_view __bidi_indexable;
+typedef const uint8_t *match_byte_view __bidi_indexable;
+#  define PCRE2_MATCH_SPTR match_sptr_view
+#  define PCRE2_MATCH_SPTR_NULL match_sptr_null_view
+#  define PCRE2_MATCH_BYTE match_byte_view
+#else
+#  define PCRE2_MATCH_SPTR PCRE2_SPTR
+#  define PCRE2_MATCH_SPTR_NULL PCRE2_SPTR
+#  define PCRE2_MATCH_BYTE const uint8_t *
+#endif
 
 /* Structure for "stack" frames that are used for remembering backtracking
 positions during matching. As these are used in a vector, with the ovector item
@@ -925,7 +948,7 @@ typedef struct heapframe {
   /* The first set of fields are variables that have to be preserved over calls
   to RMATCH(), but which do not need to be copied to new frames. */
 
-  PCRE2_SPTR ecode;          // The current position in the pattern
+  PCRE2_MATCH_SPTR ecode;    // The current position in the pattern
   PCRE2_SIZE back_frame;     // Amount to subtract on RRETURN
   uint32_t rdepth;           // Function "recursion" depth within pcre2_match()
   uint32_t group_frame_type; // Type information for group frames
@@ -940,13 +963,16 @@ typedef struct heapframe {
   that is 16-bit aligned, so all uint8_t members above are required for a 32
   bit alignment. */
 
+  /* This is deliberately one union: the matcher saves and restores these
+     bytes as a single frame slot.  Safe C accessors for the pointer-containing
+     variants are provided in pcre2_match.c; no variant has separate storage. */
   union {
     /* Fields for storing localized data, which
     is preserved by RMATCH() calls. */
 
-    struct {
-      PCRE2_SPTR start_eptr;
-      PCRE2_SPTR charptr;
+    struct heapframe_char_repeat {
+      PCRE2_MATCH_SPTR start_eptr;
+      PCRE2_MATCH_SPTR charptr;
       uint32_t min;
       uint32_t max;
       uint32_t c;
@@ -964,80 +990,80 @@ typedef struct heapframe {
       } oc;
     } char_repeat;
 
-    struct {
-      PCRE2_SPTR start_eptr;
+    struct heapframe_charnot_repeat {
+      PCRE2_MATCH_SPTR start_eptr;
       uint32_t min;
       uint32_t max;
       uint32_t c;
       uint32_t oc;
     } charnot_repeat;
 
-    struct {
-      PCRE2_SPTR start_eptr;
-      PCRE2_SPTR byte_map_address;
+    struct heapframe_class_repeat {
+      PCRE2_MATCH_SPTR start_eptr;
+      PCRE2_MATCH_SPTR byte_map_address;
       uint32_t min;
       uint32_t max;
     } class_repeat;
 
-    struct {
-      PCRE2_SPTR start_eptr;
-      PCRE2_SPTR xclass_data;
+    struct heapframe_xclass_repeat {
+      PCRE2_MATCH_SPTR start_eptr;
+      PCRE2_MATCH_SPTR xclass_data;
       uint32_t min;
       uint32_t max;
     } xclass_repeat;
 
-    struct {
-      PCRE2_SPTR start_eptr;
-      PCRE2_SPTR eclass_data;
+    struct heapframe_eclass_repeat {
+      PCRE2_MATCH_SPTR start_eptr;
+      PCRE2_MATCH_SPTR eclass_data;
       PCRE2_SIZE eclass_len;
       uint32_t min;
       uint32_t max;
     } eclass_repeat;
 
-    struct {
-      PCRE2_SPTR start_eptr;
+    struct heapframe_type_repeat {
+      PCRE2_MATCH_SPTR start_eptr;
       uint32_t min;
       uint32_t max;
       uint32_t ctype;
       uint32_t propvalue;
     } type_repeat;
 
-    struct {
-      PCRE2_SPTR start;
+    struct heapframe_ref_repeat {
+      PCRE2_MATCH_SPTR start;
       PCRE2_SIZE offset;
       PCRE2_SIZE length;
       uint32_t min;
       uint32_t max;
     } ref_repeat;
 
-    struct {
+    struct heapframe_op_bra {
       uint32_t frame_type; // Set for all that use GROUPLOOP
     } op_bra;
 
-    struct {
-      PCRE2_SPTR start_eptr;
-      PCRE2_SPTR start_group;
+    struct heapframe_op_brapos {
+      PCRE2_MATCH_SPTR start_eptr;
+      PCRE2_MATCH_SPTR start_group;
       uint32_t frame_type;
     } op_brapos;
 
-    struct {
-      PCRE2_SPTR start_branch;
+    struct heapframe_op_recurse {
+      PCRE2_MATCH_SPTR start_branch;
       uint32_t frame_type;
     } op_recurse;
 
-    struct {
-      PCRE2_SPTR saved_end_subject;
-      PCRE2_SPTR saved_eptr;
+    struct heapframe_op_assert_scs {
+      PCRE2_MATCH_SPTR saved_end_subject;
+      PCRE2_MATCH_SPTR saved_eptr;
       PCRE2_SIZE true_end_extra;
       uint32_t saved_moptions;
     } op_assert_scs;
 
-    struct {
-      PCRE2_SPTR start_branch;
+    struct heapframe_op_cond {
+      PCRE2_MATCH_SPTR start_branch;
       PCRE2_SIZE length;
     } op_cond;
 
-    struct {
+    struct heapframe_op_vreverse {
       uint32_t min;
       uint32_t max;
     } op_vreverse;
@@ -1050,15 +1076,19 @@ typedef struct heapframe {
   allows for exactly the right size ovector for the number of capturing
   parentheses. (See also the comment for pcre2_real_match_data above.) */
 
-  PCRE2_SPTR eptr;              // MUST BE FIRST
-  PCRE2_SPTR start_match;       // Can be adjusted by \K
-  PCRE2_SPTR mark;              // Most recent mark on the success path
-  PCRE2_SPTR recurse_last_used; // Last character used at time of pattern recursion
+  PCRE2_MATCH_SPTR eptr;              // MUST BE FIRST
+  PCRE2_MATCH_SPTR start_match;       // Can be adjusted by \K
+  PCRE2_MATCH_SPTR_NULL mark;         // Most recent mark on the success path
+  PCRE2_MATCH_SPTR_NULL recurse_last_used; // Last character used at time of pattern recursion
   uint32_t current_recurse;     // Group number of current (deepest) pattern recursion
   uint32_t capture_last;        // Most recent capture
   PCRE2_SIZE last_group_offset; // Saved offset to most recent group frame
   PCRE2_SIZE offset_top;        // Offset after highest capture
-  PCRE2_SIZE ovector[131072];   // Must be last in the structure
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  PCRE2_SIZE ovector[] PCRE2_COUNTED_BY(131072); /* Must be last in the structure */
+#else
+  PCRE2_SIZE ovector[131072];       /* Must be last in the structure */
+#endif
 } heapframe;
 
 /* Assert that the size of the heapframe structure is a multiple of PCRE2_SIZE.
@@ -1068,10 +1098,24 @@ STATIC_ASSERT((sizeof(heapframe) % sizeof(PCRE2_SIZE)) == 0, heapframe_size);
 
 /* Structure for computing the alignment of heapframe. */
 
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+/* A flexible-array heapframe cannot be embedded in another structure.  This
+ * union has the same pointer/size alignment as the frame's fixed fields. */
+typedef union heapframe_alignment {
+  void *pointer;
+  PCRE2_SIZE size;
+} heapframe_alignment;
+
+typedef struct heapframe_align {
+  char unalign;
+  heapframe_alignment frame;
+} heapframe_align;
+#else
 typedef struct heapframe_align {
   char unalign;    // Completely unalign the current offset
   heapframe frame; // Offset is its alignment
 } heapframe_align;
+#endif
 
 /* This define is the minimum alignment required for a heapframe, in bytes. */
 
@@ -1091,28 +1135,28 @@ typedef struct match_block {
   BOOL hasbsk;                                   // Pattern contains \K
   BOOL allowemptypartial;                        // Allow empty hard partial
   BOOL allowlookaroundbsk;                       // Allow \K within lookarounds
-  const uint8_t *lcc;                            // Points to lower casing table
-  const uint8_t *fcc;                            // Points to case-flipping table
-  const uint8_t *ctypes;                         // Points to table of type maps
+  PCRE2_MATCH_BYTE lcc;                          // Points to lower casing table
+  PCRE2_MATCH_BYTE fcc;                          // Points to case-flipping table
+  PCRE2_MATCH_BYTE ctypes;                       // Points to table of type maps
   PCRE2_SIZE start_offset;                       // The start offset value
   PCRE2_SIZE end_offset_top;                     // Highwater mark at end of match
   uint16_t partial;                              // PARTIAL options
   uint16_t bsr_convention;                       // \R interpretation
   uint16_t name_count;                           // Number of names in name table
   uint16_t name_entry_size;                      // Size of entry in names table
-  PCRE2_SPTR name_table;                         // Table of group names
-  PCRE2_SPTR start_code;                         // For use in pattern recursion
-  PCRE2_SPTR start_subject;                      // Start of the subject string
-  PCRE2_SPTR check_subject;                      // Where UTF-checked from
-  PCRE2_SPTR end_subject;                        // Usable end of the subject string
-  PCRE2_SPTR true_end_subject;                   // Actual end of the subject string
-  PCRE2_SPTR end_match_ptr;                      // Subject position at end match
-  PCRE2_SPTR start_used_ptr;                     // Earliest consulted character
-  PCRE2_SPTR last_used_ptr;                      // Latest consulted character
-  PCRE2_SPTR mark;                               // Mark pointer to pass back on success
-  PCRE2_SPTR nomatch_mark;                       // Mark pointer to pass back on failure
-  PCRE2_SPTR verb_ecode_ptr;                     // For passing back info
-  PCRE2_SPTR verb_skip_ptr;                      // For passing back a (*SKIP) name
+  PCRE2_MATCH_SPTR name_table;                   // Table of group names
+  PCRE2_MATCH_SPTR start_code;                   // For use in pattern recursion
+  PCRE2_MATCH_SPTR start_subject;                // Start of the subject string
+  PCRE2_MATCH_SPTR check_subject;                // Where UTF-checked from
+  PCRE2_MATCH_SPTR end_subject;                  // Usable end of the subject string
+  PCRE2_MATCH_SPTR true_end_subject;             // Actual end of the subject string
+  PCRE2_MATCH_SPTR end_match_ptr;                // Subject position at end match
+  PCRE2_MATCH_SPTR start_used_ptr;               // Earliest consulted character
+  PCRE2_MATCH_SPTR last_used_ptr;                // Latest consulted character
+  PCRE2_MATCH_SPTR_NULL mark;                    // Mark pointer to pass back on success
+  PCRE2_MATCH_SPTR_NULL nomatch_mark;            // Mark pointer to pass back on failure
+  PCRE2_MATCH_SPTR_NULL verb_ecode_ptr;          // For passing back info
+  PCRE2_MATCH_SPTR_NULL verb_skip_ptr;           // For passing back a (*SKIP) name
   uint32_t verb_current_recurse;                 // Current recursion group when (*VERB) happens
   uint32_t moptions;                             // Match options
   uint32_t poptions;                             // Pattern options
@@ -1122,8 +1166,8 @@ typedef struct match_block {
   uint32_t nllen;                                // Newline string length
   PCRE2_UCHAR nl[4];                             // Newline string when fixed
   pcre2_callout_block *cb;                       // Points to a callout block
-  void *callout_data;                            // To pass back to callouts
-  int (*callout)(pcre2_callout_block *, void *); // Callout function or NULL
+  void *PCRE2_NULLABLE callout_data;             // To pass back to callouts
+  int (*PCRE2_NULLABLE callout)(pcre2_callout_block *, void *PCRE2_NULLABLE); // Callout function or NULL
 } match_block;
 
 /* A similar structure is used for the same purpose by the DFA matching
@@ -1152,9 +1196,9 @@ typedef struct dfa_match_block {
   PCRE2_UCHAR nl[4];                             // Newline string when fixed
   uint16_t bsr_convention;                       // \R interpretation
   pcre2_callout_block *cb;                       // Points to a callout block
-  void *callout_data;                            // To pass back to callouts
-  int (*callout)(pcre2_callout_block *, void *); // Callout function or NULL
-  dfa_recursion_info *recursive;                 // Linked list of pattern recursion data
+  void *PCRE2_NULLABLE callout_data;             // To pass back to callouts
+  int (*PCRE2_NULLABLE callout)(pcre2_callout_block *, void *PCRE2_NULLABLE); // Callout function or NULL
+  dfa_recursion_info *PCRE2_NULLABLE recursive; // Linked list of pattern recursion data
 } dfa_match_block;
 
 #endif /* PCRE2_PCRE2TEST */

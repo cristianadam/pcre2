@@ -41,6 +41,250 @@ POSSIBILITY OF SUCH DAMAGE.
 
 #include "pcre2_internal.h"
 
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+typedef PCRE2_UCHAR *SUB_LOCAL_U8_SINGLE __single;
+typedef PCRE2_UCHAR *SUB_LOCAL_U8_VIEW __bidi_indexable;
+typedef const uint8_t *SUB_LOCAL_BYTE_VIEW __bidi_indexable;
+typedef PCRE2_SPTR SUB_LOCAL_SPTR_SINGLE __single;
+typedef PCRE2_SPTR SUB_LOCAL_SPTR_VIEW __bidi_indexable;
+typedef PCRE2_UCHAR **SUB_LOCAL_LIST_VIEW __bidi_indexable;
+typedef PCRE2_SIZE *SUB_LOCAL_SIZE_VIEW __bidi_indexable;
+typedef pcre2_memctl *SUB_LOCAL_MEMCTL_SINGLE __single;
+typedef void *SUB_LOCAL_VOID_SINGLE __single;
+typedef char *SUB_LOCAL_UNSAFE_CHAR __unsafe_indexable;
+#  define SUB_LOCAL_UNSAFE __unsafe
+#  define SUB_LOCAL_NULLABLE _Nullable
+#else
+typedef PCRE2_UCHAR *SUB_LOCAL_U8_SINGLE;
+typedef PCRE2_UCHAR *SUB_LOCAL_U8_VIEW;
+typedef const uint8_t *SUB_LOCAL_BYTE_VIEW;
+typedef PCRE2_SPTR SUB_LOCAL_SPTR_SINGLE;
+typedef PCRE2_SPTR SUB_LOCAL_SPTR_VIEW;
+typedef PCRE2_UCHAR **SUB_LOCAL_LIST_VIEW;
+typedef PCRE2_SIZE *SUB_LOCAL_SIZE_VIEW;
+typedef pcre2_memctl *SUB_LOCAL_MEMCTL_SINGLE;
+typedef void *SUB_LOCAL_VOID_SINGLE;
+typedef char *SUB_LOCAL_UNSAFE_CHAR;
+#  define SUB_LOCAL_UNSAFE
+#  define SUB_LOCAL_NULLABLE
+#endif
+
+SUB_LOCAL_UNSAFE static SUB_LOCAL_U8_VIEW
+sub_u8_view(PCRE2_UCHAR *SUB_LOCAL_NULLABLE p, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_UCHAR *, p, length * sizeof(*p));
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+SUB_LOCAL_UNSAFE static SUB_LOCAL_BYTE_VIEW
+sub_byte_view(const void *SUB_LOCAL_NULLABLE p, size_t length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(const uint8_t *, p, length);
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+SUB_LOCAL_UNSAFE static SUB_LOCAL_SPTR_VIEW
+sub_subject_view(const pcre2_match_data *match_data)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, match_data->subject,
+                                       match_data->subject_length * sizeof(PCRE2_UCHAR));
+#else
+  return match_data->subject;
+#endif
+}
+
+SUB_LOCAL_UNSAFE static SUB_LOCAL_SPTR_VIEW
+sub_name_table_view(const pcre2_code *code)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  SUB_LOCAL_BYTE_VIEW bytes = sub_byte_view(code, code->blocksize);
+  PCRE2_SIZE length = BYTES2CU(code->blocksize - sizeof(pcre2_real_code));
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, bytes + sizeof(pcre2_real_code),
+                                       length * sizeof(PCRE2_UCHAR));
+#else
+  return (PCRE2_SPTR)((const char *)code + sizeof(pcre2_real_code));
+#endif
+}
+
+SUB_LOCAL_UNSAFE static SUB_LOCAL_SPTR_VIEW
+sub_entry_view(SUB_LOCAL_SPTR_SINGLE first, SUB_LOCAL_SPTR_SINGLE last, int entrysize)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  PCRE2_SIZE length = (PCRE2_SIZE)(last - first + entrysize);
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, first, length * sizeof(*first));
+#else
+  (void)last;
+  (void)entrysize;
+  return first;
+#endif
+}
+
+SUB_LOCAL_UNSAFE static int
+sub_entry_count(SUB_LOCAL_SPTR_SINGLE first, SUB_LOCAL_SPTR_SINGLE last, int entrysize)
+{
+  return (int)((last - first) / entrysize) + 1;
+}
+
+SUB_LOCAL_UNSAFE static SUB_LOCAL_LIST_VIEW
+sub_list_view(SUB_LOCAL_BYTE_VIEW bytes, size_t offset, int count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_UCHAR **, bytes + offset,
+                                       (size_t)(count + 1) * sizeof(PCRE2_UCHAR *));
+#else
+  (void)count;
+  return (SUB_LOCAL_LIST_VIEW)(bytes + offset);
+#endif
+}
+
+SUB_LOCAL_UNSAFE static SUB_LOCAL_SIZE_VIEW
+sub_size_view(SUB_LOCAL_BYTE_VIEW bytes, size_t offset, int count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_SIZE *, bytes + offset,
+                                       (size_t)count * sizeof(PCRE2_SIZE));
+#else
+  (void)count;
+  return (SUB_LOCAL_SIZE_VIEW)(bytes + offset);
+#endif
+}
+
+SUB_LOCAL_UNSAFE static SUB_LOCAL_U8_VIEW
+sub_u8_at(SUB_LOCAL_BYTE_VIEW bytes, size_t offset, size_t length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_UCHAR *, bytes + offset, length);
+#else
+  (void)length;
+  return (SUB_LOCAL_U8_VIEW)(bytes + offset);
+#endif
+}
+
+SUB_LOCAL_UNSAFE static SUB_LOCAL_VOID_SINGLE
+sub_allocation(void *p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(void *, p);
+#else
+  return p;
+#endif
+}
+
+SUB_LOCAL_UNSAFE static SUB_LOCAL_MEMCTL_SINGLE
+sub_memctl_from_match(const pcre2_match_data *match_data)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(pcre2_memctl *, match_data);
+#else
+  return (pcre2_memctl *)match_data;
+#endif
+}
+
+SUB_LOCAL_UNSAFE static SUB_LOCAL_MEMCTL_SINGLE
+sub_memctl_from_allocation(SUB_LOCAL_VOID_SINGLE p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(pcre2_memctl *, p);
+#else
+  return (pcre2_memctl *)p;
+#endif
+}
+
+SUB_LOCAL_UNSAFE static SUB_LOCAL_U8_VIEW
+sub_allocation_data(SUB_LOCAL_VOID_SINGLE allocation, size_t length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  SUB_LOCAL_UNSAFE_CHAR p = (SUB_LOCAL_UNSAFE_CHAR)allocation;
+  p += sizeof(pcre2_memctl);
+  return __unsafe_forge_bidi_indexable(PCRE2_UCHAR *, p,
+                                       length - sizeof(pcre2_memctl));
+#else
+  (void)length;
+  return (PCRE2_UCHAR *)((char *)allocation + sizeof(pcre2_memctl));
+#endif
+}
+
+SUB_LOCAL_UNSAFE static PCRE2_UCHAR *
+sub_u8_result(SUB_LOCAL_U8_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_UCHAR *, p);
+#else
+  return p;
+#endif
+}
+
+SUB_LOCAL_UNSAFE static PCRE2_SPTR
+sub_sptr_result(SUB_LOCAL_SPTR_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_SPTR, p);
+#else
+  return p;
+#endif
+}
+
+SUB_LOCAL_UNSAFE static PCRE2_UCHAR **
+sub_list_result(SUB_LOCAL_LIST_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_UCHAR **, p);
+#else
+  return p;
+#endif
+}
+
+SUB_LOCAL_UNSAFE static PCRE2_SIZE *
+sub_size_result(SUB_LOCAL_SIZE_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_SIZE *, p);
+#else
+  return p;
+#endif
+}
+
+SUB_LOCAL_UNSAFE static void *
+sub_memctl_void(SUB_LOCAL_MEMCTL_SINGLE p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(void *, p);
+#else
+  return p;
+#endif
+}
+
+SUB_LOCAL_UNSAFE static SUB_LOCAL_MEMCTL_SINGLE
+sub_memctl_before(const void *p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  SUB_LOCAL_UNSAFE_CHAR q = (SUB_LOCAL_UNSAFE_CHAR)p;
+  q -= sizeof(pcre2_memctl);
+  return __unsafe_forge_single(pcre2_memctl *, q);
+#else
+  return (pcre2_memctl *)((char *)p - sizeof(pcre2_memctl));
+#endif
+}
+
+SUB_LOCAL_UNSAFE static PCRE2_SPTR *
+sub_null_sptr_ptr(void)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_SPTR *, NULL);
+#else
+  return NULL;
+#endif
+}
+
 
 
 /*************************************************
@@ -86,13 +330,15 @@ pcre2_substring_copy_byname(pcre2_match_data *match_data, PCRE2_SPTR stringname,
   if (match_data->rc < 0)
     return match_data->rc;
 
-  PCRE2_SPTR first, last;
+  SUB_LOCAL_SPTR_SINGLE first, last;
   int entrysize = pcre2_substring_nametable_scan(match_data->code, stringname, &first, &last);
   if (entrysize < 0)
     return entrysize;
 
   int failrc = PCRE2_ERROR_UNAVAILABLE;
-  for (PCRE2_SPTR entry = first; entry <= last; entry += entrysize)
+  int entry_count = sub_entry_count(first, last, entrysize);
+  SUB_LOCAL_SPTR_VIEW entry = sub_entry_view(first, last, entrysize);
+  for (int entry_index = 0; entry_index < entry_count; entry_index++, entry += entrysize)
   {
     uint32_t n = GET2(entry, 0);
     if (n < match_data->oveccount)
@@ -147,9 +393,11 @@ pcre2_substring_copy_bynumber(pcre2_match_data *match_data, uint32_t stringnumbe
   if (size + 1 > *sizeptr)
     return PCRE2_ERROR_NOMEMORY;
 
+  SUB_LOCAL_U8_VIEW out = sub_u8_view(buffer, *sizeptr);
+  SUB_LOCAL_SPTR_VIEW subject = sub_subject_view(match_data);
   if (size != 0)
-    memcpy(buffer, match_data->subject + match_data->ovector[stringnumber * 2], CU2BYTES(size));
-  buffer[size] = 0;
+    memcpy(out, subject + match_data->ovector[stringnumber * 2], CU2BYTES(size));
+  out[size] = 0;
   *sizeptr = size;
   return 0;
 }
@@ -199,13 +447,15 @@ pcre2_substring_get_byname(pcre2_match_data *match_data, PCRE2_SPTR stringname,
   if (match_data->rc < 0)
     return match_data->rc;
 
-  PCRE2_SPTR first, last;
+  SUB_LOCAL_SPTR_SINGLE first, last;
   int entrysize = pcre2_substring_nametable_scan(match_data->code, stringname, &first, &last);
   if (entrysize < 0)
     return entrysize;
 
   int failrc = PCRE2_ERROR_UNAVAILABLE;
-  for (PCRE2_SPTR entry = first; entry <= last; entry += entrysize)
+  int entry_count = sub_entry_count(first, last, entrysize);
+  SUB_LOCAL_SPTR_VIEW entry = sub_entry_view(first, last, entrysize);
+  for (int entry_index = 0; entry_index < entry_count; entry_index++, entry += entrysize)
   {
     uint32_t n = GET2(entry, 0);
     if (n < match_data->oveccount)
@@ -266,16 +516,19 @@ pcre2_substring_get_bynumber(pcre2_match_data *match_data, uint32_t stringnumber
   }
   /* LCOV_EXCL_STOP */
 
-  PCRE2_UCHAR *yield =
-      PRIV(memctl_malloc)(sizeof(pcre2_memctl) + CU2BYTES(size + 1), (pcre2_memctl *)match_data);
-  if (yield == NULL)
+  size_t allocation_size = sizeof(pcre2_memctl) + CU2BYTES(size + 1);
+  SUB_LOCAL_VOID_SINGLE allocation = sub_allocation(
+      PRIV(memctl_malloc)(allocation_size, sub_memctl_from_match(match_data)));
+  if (allocation == NULL)
     return PCRE2_ERROR_NOMEMORY;
 
-  yield = (PCRE2_UCHAR *)(((char *)yield) + sizeof(pcre2_memctl));
+  SUB_LOCAL_U8_VIEW storage = sub_allocation_data(allocation, allocation_size);
+  SUB_LOCAL_U8_VIEW yield = storage;
+  SUB_LOCAL_SPTR_VIEW subject = sub_subject_view(match_data);
   if (size != 0)
-    memcpy(yield, match_data->subject + match_data->ovector[stringnumber * 2], CU2BYTES(size));
+    memcpy(yield, subject + match_data->ovector[stringnumber * 2], CU2BYTES(size));
   yield[size] = 0;
-  *stringptr = yield;
+  *stringptr = sub_u8_result(yield);
   *sizeptr = size;
   return 0;
 }
@@ -296,8 +549,8 @@ pcre2_substring_free(PCRE2_UCHAR *string)
 {
   if (string != NULL)
   {
-    pcre2_memctl *memctl = (pcre2_memctl *)((char *)string - sizeof(pcre2_memctl));
-    memctl->free(memctl, memctl->memory_data);
+    SUB_LOCAL_MEMCTL_SINGLE memctl = sub_memctl_before(string);
+    memctl->free(sub_memctl_void(memctl), memctl->memory_data);
   }
 }
 
@@ -337,13 +590,15 @@ pcre2_substring_length_byname(pcre2_match_data *match_data, PCRE2_SPTR stringnam
   if (match_data->rc < 0)
     return match_data->rc;
 
-  PCRE2_SPTR first, last;
+  SUB_LOCAL_SPTR_SINGLE first, last;
   int entrysize = pcre2_substring_nametable_scan(match_data->code, stringname, &first, &last);
   if (entrysize < 0)
     return entrysize;
 
   int failrc = PCRE2_ERROR_UNAVAILABLE;
-  for (PCRE2_SPTR entry = first; entry <= last; entry += entrysize)
+  int entry_count = sub_entry_count(first, last, entrysize);
+  SUB_LOCAL_SPTR_VIEW entry = sub_entry_view(first, last, entrysize);
+  for (int entry_index = 0; entry_index < entry_count; entry_index++, entry += entrysize)
   {
     uint32_t n = GET2(entry, 0);
     if (n < match_data->oveccount)
@@ -502,26 +757,24 @@ pcre2_substring_list_get(pcre2_match_data *match_data, PCRE2_UCHAR ***listptr,
     }
   }
 
-  pcre2_memctl *memp = PRIV(memctl_malloc)(size, (pcre2_memctl *)match_data);
-  if (memp == NULL)
+  size_t allocation_size = size;
+  size_t list_offset = sizeof(pcre2_memctl);
+  size_t lens_offset = list_offset + sizeof(PCRE2_UCHAR *) * (count + 1);
+  size_t sp_offset = lens_offset + (lengthsptr != NULL ? sizeof(PCRE2_SIZE) * count : 0);
+  SUB_LOCAL_VOID_SINGLE allocation = sub_allocation(
+      PRIV(memctl_malloc)(allocation_size, sub_memctl_from_match(match_data)));
+  if (allocation == NULL)
     return PCRE2_ERROR_NOMEMORY;
 
-  PCRE2_UCHAR **listp = (PCRE2_UCHAR **)((char *)memp + sizeof(pcre2_memctl));
-  *listptr = listp;
-  PCRE2_SIZE *lensp = (PCRE2_SIZE *)((char *)listp + sizeof(PCRE2_UCHAR *) * (count + 1));
+  SUB_LOCAL_BYTE_VIEW bytes = sub_byte_view(allocation, allocation_size);
+  SUB_LOCAL_LIST_VIEW listp = sub_list_view(bytes, list_offset, count);
+  SUB_LOCAL_SIZE_VIEW lensp = sub_size_view(bytes, lens_offset, count);
+  SUB_LOCAL_U8_VIEW sp = sub_u8_at(bytes, sp_offset, allocation_size - sp_offset);
+  *listptr = sub_list_result(listp);
+  if (lengthsptr != NULL)
+    *lengthsptr = sub_size_result(lensp);
 
-  PCRE2_UCHAR *sp;
-  if (lengthsptr == NULL)
-  {
-    sp = (PCRE2_UCHAR *)lensp;
-    lensp = NULL;
-  }
-  else
-  {
-    *lengthsptr = lensp;
-    sp = (PCRE2_UCHAR *)((char *)lensp + sizeof(PCRE2_SIZE) * count);
-  }
-
+  SUB_LOCAL_SPTR_VIEW subject = sub_subject_view(match_data);
   for (int i = 0; i < count2; i += 2)
   {
     size = (ovector[i + 1] > ovector[i]) ? (ovector[i + 1] - ovector[i]) : 0;
@@ -531,15 +784,15 @@ pcre2_substring_list_get(pcre2_match_data *match_data, PCRE2_UCHAR ***listptr,
     zero size calling memcpy() is harmless. */
 
     if (size != 0)
-      memcpy(sp, match_data->subject + ovector[i], CU2BYTES(size));
-    *listp++ = sp;
-    if (lensp != NULL)
+      memcpy(sp, subject + ovector[i], CU2BYTES(size));
+    *listp++ = sub_u8_result(sp);
+    if (lengthsptr != NULL)
       *lensp++ = size;
     sp += size;
     *sp++ = 0;
   }
 
-  *listp = NULL;
+  memset(listp, 0, sizeof(*listp));
   return 0;
 }
 
@@ -559,8 +812,8 @@ pcre2_substring_list_free(PCRE2_UCHAR **list)
 {
   if (list != NULL)
   {
-    pcre2_memctl *memctl = (pcre2_memctl *)((char *)list - sizeof(pcre2_memctl));
-    memctl->free(memctl, memctl->memory_data);
+    SUB_LOCAL_MEMCTL_SINGLE memctl = sub_memctl_before(list);
+    memctl->free(sub_memctl_void(memctl), memctl->memory_data);
   }
 }
 
@@ -600,38 +853,38 @@ pcre2_substring_nametable_scan(const pcre2_code *code, PCRE2_SPTR stringname, PC
   PCRE2_ASSERT(firstptr == NULL || lastptr != NULL);
 
   uint16_t entrysize = code->name_entry_size;
-  PCRE2_SPTR nametable = (PCRE2_SPTR)((const char *)code + sizeof(pcre2_real_code));
+  SUB_LOCAL_SPTR_VIEW nametable = sub_name_table_view(code);
 
   uint16_t top = code->name_count;
   uint16_t bot = 0;
   while (top > bot)
   {
     uint16_t mid = (top + bot) / 2;
-    PCRE2_SPTR entry = nametable + entrysize * mid;
-    int c = PRIV(strcmp)(stringname, entry + IMM2_SIZE);
+    SUB_LOCAL_SPTR_VIEW entry = nametable + entrysize * mid;
+    int c = PRIV(strcmp)(stringname, sub_sptr_result(entry + IMM2_SIZE));
     if (c == 0)
     {
-      PCRE2_SPTR lastentry = nametable + entrysize * (code->name_count - 1);
-      PCRE2_SPTR first = entry;
-      PCRE2_SPTR last = entry;
+      SUB_LOCAL_SPTR_VIEW lastentry = nametable + entrysize * (code->name_count - 1);
+      SUB_LOCAL_SPTR_VIEW first = entry;
+      SUB_LOCAL_SPTR_VIEW last = entry;
       while (first > nametable)
       {
-        if (PRIV(strcmp)(stringname, (first - entrysize + IMM2_SIZE)) != 0)
+        if (PRIV(strcmp)(stringname, sub_sptr_result(first - entrysize + IMM2_SIZE)) != 0)
           break;
         first -= entrysize;
       }
 
       while (last < lastentry)
       {
-        if (PRIV(strcmp)(stringname, (last + entrysize + IMM2_SIZE)) != 0)
+        if (PRIV(strcmp)(stringname, sub_sptr_result(last + entrysize + IMM2_SIZE)) != 0)
           break;
         last += entrysize;
       }
 
       if (firstptr == NULL)
         return (first == last) ? (int)GET2(entry, 0) : PCRE2_ERROR_NOUNIQUESUBSTRING;
-      *firstptr = first;
-      *lastptr = last;
+      *firstptr = sub_sptr_result(first);
+      *lastptr = sub_sptr_result(last);
       return entrysize;
     }
 
@@ -665,7 +918,7 @@ Returns:      the number of the named parenthesis, or a negative number
 PCRE2_EXP_DEFN int PCRE2_CALL_CONVENTION
 pcre2_substring_number_from_name(const pcre2_code *code, PCRE2_SPTR stringname)
 {
-  return pcre2_substring_nametable_scan(code, stringname, NULL, NULL);
+  return pcre2_substring_nametable_scan(code, stringname, sub_null_sptr_ptr(), sub_null_sptr_ptr());
 }
 
 /* End of pcre2_substring.c */

@@ -50,7 +50,61 @@ PCRE2_DFTABLES is defined. */
 #include "pcre2_internal.h"
 #endif
 
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+typedef uint8_t *PCRE2_LOCAL_U8_SINGLE __single;
+typedef uint8_t *PCRE2_LOCAL_U8_VIEW __bidi_indexable;
+typedef void *PCRE2_LOCAL_VOID_SINGLE __single;
+#  define PCRE2_LOCAL_UNSAFE __unsafe
+#  define PCRE2_LOCAL_NULLABLE _Nullable
+#else
+typedef uint8_t *PCRE2_LOCAL_U8_SINGLE;
+typedef uint8_t *PCRE2_LOCAL_U8_VIEW;
+typedef void *PCRE2_LOCAL_VOID_SINGLE;
+#  define PCRE2_LOCAL_UNSAFE
+#  define PCRE2_LOCAL_NULLABLE
+#endif
 
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_U8_SINGLE
+forge_u8_allocation(void *PCRE2_LOCAL_NULLABLE p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(uint8_t *, p);
+#else
+  return (PCRE2_LOCAL_U8_SINGLE)p;
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static PCRE2_LOCAL_U8_VIEW
+forge_u8_tables(PCRE2_LOCAL_U8_SINGLE p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(uint8_t *, p, TABLES_LENGTH * sizeof(uint8_t));
+#else
+  return p;
+#endif
+}
+
+PCRE2_LOCAL_UNSAFE static const uint8_t *
+null_tables(void)
+{
+  return NULL;
+}
+
+PCRE2_LOCAL_UNSAFE static const uint8_t *
+tables_result(PCRE2_LOCAL_U8_SINGLE p)
+{
+  return p;
+}
+
+PCRE2_LOCAL_UNSAFE static void *
+forge_free_pointer(const void *p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(void *, p);
+#else
+  return (void *)p;
+#endif
+}
 
 /*************************************************
 *           Create PCRE2 character tables        *
@@ -75,25 +129,25 @@ Returns:     pointer to the contiguous block of data;
 static const uint8_t *
 maketables(int (*charfn_to)(int), int (*charfn_from)(int))
 {
-  uint8_t *yield = (uint8_t *)malloc(TABLES_LENGTH);
+  PCRE2_LOCAL_U8_SINGLE yield = forge_u8_allocation(malloc(TABLES_LENGTH));
 
 #else /* Not PCRE2_DFTABLES, that is, compiling the library */
 PCRE2_EXP_DEFN const uint8_t *PCRE2_CALL_CONVENTION
 pcre2_maketables(pcre2_general_context *gcontext)
 {
-  uint8_t *yield =
-      (uint8_t *)((gcontext != NULL)
-                      ? gcontext->memctl.malloc(TABLES_LENGTH, gcontext->memctl.memory_data)
-                      : malloc(TABLES_LENGTH));
+  PCRE2_LOCAL_U8_SINGLE yield = forge_u8_allocation(
+      (gcontext != NULL)
+          ? gcontext->memctl.malloc(TABLES_LENGTH, gcontext->memctl.memory_data)
+          : malloc(TABLES_LENGTH));
 
 #define charfn_to(c)   (c)
 #define charfn_from(c) (c)
 #endif /* PCRE2_DFTABLES */
 
   if (yield == NULL)
-    return NULL;
+    return null_tables();
 
-  uint8_t *p = yield;
+  PCRE2_LOCAL_U8_VIEW p = forge_u8_tables(yield);
 
   /* First comes the lower casing table */
 
@@ -184,7 +238,7 @@ pcre2_maketables(pcre2_general_context *gcontext)
     *p++ = x;
   }
 
-  return yield;
+  return tables_result(yield);
 }
 
 #ifndef PCRE2_DFTABLES /* Compiling the library */
@@ -197,9 +251,9 @@ pcre2_maketables_free(pcre2_general_context *gcontext, const uint8_t *tables)
   if (tables == NULL)
     return;
   if (gcontext != NULL)
-    gcontext->memctl.free((void *)tables, gcontext->memctl.memory_data);
+    gcontext->memctl.free(forge_free_pointer(tables), gcontext->memctl.memory_data);
   else
-    free((void *)tables);
+    free(forge_free_pointer(tables));
 }
 #endif
 

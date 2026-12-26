@@ -2089,9 +2089,9 @@ in UTF-8 mode. The code that uses this table must know about such things. */
 /* Structure to hold data for custom memory management. */
 
 typedef struct pcre2_memctl {
-  void *(*malloc)(size_t, void *);
-  void (*free)(void *, void *);
-  void *memory_data;
+  void *(*malloc)(size_t, void *PCRE2_NULLABLE);
+  void (*free)(void *, void *PCRE2_NULLABLE);
+  void *PCRE2_NULLABLE memory_data;
 } pcre2_memctl;
 
 /* Structure for building a chain of open capturing subpatterns during
@@ -2099,7 +2099,7 @@ compiling, so that instructions to close them can be compiled when (*ACCEPT) is
 encountered. */
 
 typedef struct open_capitem {
-  struct open_capitem *next; // Chain link
+  struct open_capitem *PCRE2_NULLABLE next; // Chain link
   uint16_t number;           // Capture number
   uint16_t assert_depth;     // Assertion depth when opened
 } open_capitem;
@@ -2258,9 +2258,9 @@ extern const uint32_t PRIV(ucd_nocase_ranges)[];
 extern const uint32_t PRIV(ucd_nocase_ranges_size);
 extern const uint32_t PRIV(ucd_digit_sets)[];
 extern const uint32_t PRIV(ucd_script_sets)[];
-extern const ucd_record PRIV(ucd_records)[];
+extern const ucd_record PRIV(ucd_records)[1563];
 #if PCRE2_CODE_UNIT_WIDTH == 32
-extern const ucd_record PRIV(dummy_ucd_record)[];
+extern const ucd_record PRIV(dummy_ucd_record)[1];
 #endif
 extern const uint16_t PRIV(ucd_stage1)[];
 extern const uint16_t PRIV(ucd_stage2)[];

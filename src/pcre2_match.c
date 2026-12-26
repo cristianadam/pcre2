@@ -39,9 +39,638 @@ POSSIBILITY OF SUCH DAMAGE.
 */
 
 
+#define PCRE2_MATCH_SAFE_C
 #include "pcre2_internal.h"
 
+/* Matcher cursors are bounded views.  The public entry point still uses the
+stock PCRE2_SPTR type in its definition; internal helpers use these views. */
+#define MATCH_SPTR PCRE2_MATCH_SPTR
+#define MATCH_SPTR_NULL PCRE2_MATCH_SPTR_NULL
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+typedef heapframe * _Nonnull MATCH_FRAME __bidi_indexable;
+typedef heapframe * _Nullable MATCH_FRAME_NULL __bidi_indexable;
+typedef PCRE2_SIZE *MATCH_CALLOUT_OVECTOR __bidi_indexable;
+typedef const uint8_t *MATCH_BYTE __bidi_indexable;
+extern const uint8_t PRIV(OP_lengths)[173];
+extern const uint8_t PRIV(default_tables)[TABLES_LENGTH];
+extern const ucd_record PRIV(ucd_records)[1563];
+extern const uint16_t PRIV(ucd_stage1)[8704];
+extern const uint16_t PRIV(ucd_stage2)[40192];
+extern const uint32_t PRIV(ucp_gentype)[30];
+extern const uint32_t PRIV(ucd_caseless_sets)[118];
+extern const uint32_t PRIV(ucd_script_sets)[476];
+extern const uint32_t PRIV(ucd_boolprop_sets)[382];
+extern const uint32_t PRIV(ucp_gbtable)[15];
+#else
+typedef heapframe *MATCH_FRAME;
+typedef heapframe *MATCH_FRAME_NULL;
+typedef PCRE2_SIZE *MATCH_CALLOUT_OVECTOR;
+typedef const uint8_t *MATCH_BYTE;
+#endif
 
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+#  define MATCH_UNSAFE __unsafe
+#  define MATCH_SINGLE __single
+#  define MATCH_NULLABLE _Nullable
+typedef char *MATCH_CHAR_RAW __unsafe_indexable;
+typedef PCRE2_SPTR MATCH_SPTR_RAW __unsafe_indexable;
+typedef void *MATCH_VOID_VIEW __bidi_indexable;
+typedef const void *MATCH_CONST_VOID_VIEW __bidi_indexable;
+#else
+#  define MATCH_UNSAFE
+#  define MATCH_SINGLE
+#  define MATCH_NULLABLE
+typedef char *MATCH_CHAR_RAW;
+typedef PCRE2_SPTR MATCH_SPTR_RAW;
+typedef void *MATCH_VOID_VIEW;
+typedef const void *MATCH_CONST_VOID_VIEW;
+#endif
+
+/* Frame storage is allocated as bytes and extended by a frame size that can
+be larger than sizeof(heapframe).  These small, explicitly unsafe boundaries
+forge one-frame views; the matcher itself continues to use checked views. */
+MATCH_UNSAFE static MATCH_FRAME
+match_frame_view(heapframe *p, PCRE2_SIZE bytes)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  MATCH_VOID_VIEW view = __unsafe_forge_bidi_indexable(void *, p, bytes);
+  return (MATCH_FRAME)view;
+#else
+  (void)bytes;
+  return p;
+#endif
+}
+
+MATCH_UNSAFE static MATCH_FRAME
+match_frame_view_existing(MATCH_FRAME_NULL p, PCRE2_SIZE bytes)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  MATCH_VOID_VIEW view = __unsafe_forge_bidi_indexable(void *, p, bytes);
+  return (MATCH_FRAME_NULL)view;
+#else
+  (void)bytes;
+  return p;
+#endif
+}
+
+MATCH_UNSAFE static MATCH_FRAME
+match_frame_at(MATCH_FRAME_NULL base, ptrdiff_t offset, PCRE2_SIZE bytes)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  MATCH_CHAR_RAW p = (MATCH_CHAR_RAW)base + offset;
+  MATCH_VOID_VIEW view = __unsafe_forge_bidi_indexable(void *, p, bytes);
+  return (MATCH_FRAME)view;
+#else
+  (void)bytes;
+  return (MATCH_FRAME)((char *)base + offset);
+#endif
+}
+
+MATCH_UNSAFE static MATCH_FRAME
+match_frame_at_raw(heapframe *base, ptrdiff_t offset, PCRE2_SIZE bytes)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  MATCH_CHAR_RAW p = (MATCH_CHAR_RAW)base + offset;
+  MATCH_VOID_VIEW view = __unsafe_forge_bidi_indexable(void *, p, bytes);
+  return (MATCH_FRAME)view;
+#else
+  (void)bytes;
+  return (MATCH_FRAME)((char *)base + offset);
+#endif
+}
+
+MATCH_UNSAFE static MATCH_FRAME_NULL
+match_frame_alloc(void *p, PCRE2_SIZE bytes)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  MATCH_VOID_VIEW view = __unsafe_forge_bidi_indexable(void *, p, bytes);
+  return (MATCH_FRAME_NULL)view;
+#else
+  (void)bytes;
+  return p;
+#endif
+}
+
+MATCH_UNSAFE static heapframe *
+match_frame_raw(MATCH_FRAME_NULL p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(heapframe *, p);
+#else
+  return p;
+#endif
+}
+
+MATCH_UNSAFE static heapframe *
+match_frame_raw_alloc(void *p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(heapframe *, p);
+#else
+  return p;
+#endif
+}
+
+MATCH_UNSAFE static PCRE2_SIZE
+match_frame_offset(MATCH_FRAME_NULL p, heapframe *base)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return (PCRE2_SIZE)((MATCH_CHAR_RAW)p - (MATCH_CHAR_RAW)base);
+#else
+  return (PCRE2_SIZE)((MATCH_CHAR_RAW)p - (MATCH_CHAR_RAW)base);
+#endif
+}
+
+MATCH_UNSAFE static PCRE2_SIZE
+match_frame_diff(MATCH_FRAME_NULL p, MATCH_FRAME_NULL base)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return (PCRE2_SIZE)((MATCH_CHAR_RAW)p - (MATCH_CHAR_RAW)base);
+#else
+  return (PCRE2_SIZE)((MATCH_CHAR_RAW)p - (MATCH_CHAR_RAW)base);
+#endif
+}
+
+MATCH_UNSAFE static void
+match_frame_free(pcre2_match_data *match_data)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+#  define MATCH_FRAME_FREE_RAW __unsafe_forge_single(void *, match_data->heapframes)
+  match_data->memctl.free(MATCH_FRAME_FREE_RAW, match_data->memctl.memory_data);
+#  undef MATCH_FRAME_FREE_RAW
+#else
+  match_data->memctl.free(match_data->heapframes, match_data->memctl.memory_data);
+#endif
+}
+
+MATCH_UNSAFE static void
+match_frame_copy(MATCH_FRAME_NULL dst, MATCH_FRAME src, PCRE2_SIZE offset, PCRE2_SIZE bytes)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  MATCH_VOID_VIEW d =
+      __unsafe_forge_bidi_indexable(void *, (MATCH_CHAR_RAW)dst + offset, bytes);
+  MATCH_CONST_VOID_VIEW s =
+      __unsafe_forge_bidi_indexable(const void *, (MATCH_CHAR_RAW)src + offset, bytes);
+  memcpy(d, s, bytes);
+#else
+  memcpy((MATCH_CHAR_RAW)dst + offset, (MATCH_CHAR_RAW)src + offset, bytes);
+#endif
+}
+
+MATCH_UNSAFE static void
+match_frame_copy_raw(MATCH_FRAME dst, heapframe *src, PCRE2_SIZE bytes)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  MATCH_VOID_VIEW d = __unsafe_forge_bidi_indexable(void *, dst, bytes);
+  MATCH_CONST_VOID_VIEW s = __unsafe_forge_bidi_indexable(const void *, src, bytes);
+  memcpy(d, s, bytes);
+#else
+  memcpy(dst, src, bytes);
+#endif
+}
+
+MATCH_UNSAFE static void
+match_frame_copy_ovector(MATCH_FRAME_NULL dst, MATCH_FRAME_NULL src, PCRE2_SIZE offset,
+                         PCRE2_SIZE bytes)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  MATCH_VOID_VIEW d = __unsafe_forge_bidi_indexable(
+      void *, (MATCH_CHAR_RAW)dst + offset, bytes);
+  MATCH_CONST_VOID_VIEW s = __unsafe_forge_bidi_indexable(
+      const void *, (MATCH_CHAR_RAW)src + offset, bytes);
+  memcpy(d, s, bytes);
+#else
+  memcpy((MATCH_CHAR_RAW)dst + offset, (MATCH_CHAR_RAW)src + offset, bytes);
+#endif
+}
+
+MATCH_UNSAFE static void
+match_frame_store_ovector(MATCH_FRAME_NULL dst, MATCH_FRAME_NULL src, PCRE2_SIZE offset,
+                          PCRE2_SIZE bytes)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  MATCH_VOID_VIEW d = __unsafe_forge_bidi_indexable(
+      void *, (MATCH_CHAR_RAW)dst + offset, bytes);
+  MATCH_CONST_VOID_VIEW s = __unsafe_forge_bidi_indexable(
+      const void *, (MATCH_CHAR_RAW)src + offset, bytes);
+  memcpy(d, s, bytes);
+#else
+  memcpy((MATCH_CHAR_RAW)dst + offset, (MATCH_CHAR_RAW)src + offset, bytes);
+#endif
+}
+
+MATCH_UNSAFE static void
+match_frame_clear_ovector(heapframe *frames, PCRE2_SIZE offset, PCRE2_SIZE bytes)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  MATCH_VOID_VIEW d = __unsafe_forge_bidi_indexable(
+      void *, (MATCH_CHAR_RAW)frames + offset, bytes);
+  memset(d, 0xff, bytes);
+#else
+  memset((MATCH_CHAR_RAW)frames + offset, 0xff, bytes);
+#endif
+}
+
+/* Safe C 0.5.30 rejects pointer-containing tagged unions (SC0037), even with
+_Tagged_by/_When.  Keep heapframe.fields as the single union object and confine
+active-member selection to these typed, one-member accessors.  Each accessor is
+used only from the opcode case (or its corresponding return path) that establishes
+that member.  The existing mapping is OP_STAR..OP_POSUPTOI for char_repeat,
+OP_NOTSTAR..OP_NOTPOSUPTOI for charnot_repeat, OP_TYPESTAR..OP_TYPEPOSUPTO for
+type_repeat, OP_CLASS/OP_NCLASS for class_repeat, OP_XCLASS/OP_ECLASS for the
+extended classes, OP_REF/OP_REFI/OP_DNREF/OP_DNREFI for ref_repeat, and the
+remaining variants: op_bra uses OP_BRA/OP_CBRA/OP_SCBRA/OP_ONCE/OP_SCRIPT_RUN/
+OP_SBRA; op_brapos uses OP_BRAPOSZERO/OP_BRAPOS/OP_SBRAPOS/OP_CBRAPOS/
+OP_SCBRAPOS; op_recurse uses OP_RECURSE; op_assert_scs uses OP_ASSERT_SCS;
+op_cond uses OP_COND/OP_SCOND; and op_vreverse uses OP_VREVERSE.  No storage is
+duplicated and no matcher-wide unsafe region is used. */
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+#  define MATCH_FRAME_FIELD_ACCESSOR(member)                                      \
+  MATCH_UNSAFE static inline struct heapframe_##member *match_frame_##member(     \
+      MATCH_FRAME f)                                                              \
+  {                                                                               \
+    return &f->fields.member;                                                     \
+  }
+
+MATCH_FRAME_FIELD_ACCESSOR(char_repeat)
+MATCH_FRAME_FIELD_ACCESSOR(charnot_repeat)
+MATCH_FRAME_FIELD_ACCESSOR(class_repeat)
+MATCH_FRAME_FIELD_ACCESSOR(xclass_repeat)
+MATCH_FRAME_FIELD_ACCESSOR(eclass_repeat)
+MATCH_FRAME_FIELD_ACCESSOR(type_repeat)
+MATCH_FRAME_FIELD_ACCESSOR(ref_repeat)
+MATCH_FRAME_FIELD_ACCESSOR(op_bra)
+MATCH_FRAME_FIELD_ACCESSOR(op_brapos)
+MATCH_FRAME_FIELD_ACCESSOR(op_recurse)
+MATCH_FRAME_FIELD_ACCESSOR(op_assert_scs)
+MATCH_FRAME_FIELD_ACCESSOR(op_cond)
+MATCH_FRAME_FIELD_ACCESSOR(op_vreverse)
+
+#  undef MATCH_FRAME_FIELD_ACCESSOR
+#  define MATCH_FRAME_FIELD(f, member) match_frame_##member(f)
+#else
+#  define MATCH_FRAME_FIELD(f, member) (&(f)->fields.member)
+#endif
+
+/* The callout ABI exposes two slots immediately before F->ovector.  Use a
+two-element bounded view for those slots, and a narrow raw adapter only for
+the public callout block. */
+MATCH_UNSAFE static MATCH_CALLOUT_OVECTOR
+match_callout_ovector(MATCH_FRAME_NULL frame)
+{
+  PCRE2_SIZE offset = offsetof(heapframe, ovector) - 2 * sizeof(PCRE2_SIZE);
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  MATCH_CHAR_RAW base = (MATCH_CHAR_RAW)frame;
+  return __unsafe_forge_bidi_indexable(PCRE2_SIZE *, base + offset,
+                                       2 * sizeof(PCRE2_SIZE));
+#else
+  (void)offset;
+  return (MATCH_CALLOUT_OVECTOR)((MATCH_CHAR_RAW)frame + offset);
+#endif
+}
+
+MATCH_UNSAFE static PCRE2_SIZE *
+match_callout_ovector_raw(MATCH_CALLOUT_OVECTOR view)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_SIZE *, view);
+#else
+  return view;
+#endif
+}
+
+/* Cursor and allocation boundaries for the public entry point and the small
+external helper calls.  Each helper forges only the extent it actually knows. */
+static MATCH_SPTR
+match_cursor_raw(PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE p, PCRE2_SIZE count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  MATCH_UNSAFE {
+    return __unsafe_forge_bidi_indexable(PCRE2_SPTR, p, count * sizeof(*p));
+  }
+#else
+  (void)count;
+  return p;
+#endif
+}
+
+/* The public entry points accept an unsafe-indexable pointer because their
+length may be PCRE2_ZERO_TERMINATED.  These two small adapters are used only
+at that boundary: one scans the terminator, and the other preserves the
+caller's pointer for callouts and match results.  Bounded views are forged
+only after the effective length is known. */
+static PCRE2_SIZE
+match_strlen(PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE str)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  MATCH_SPTR_RAW p;
+  MATCH_SPTR_RAW start;
+  MATCH_UNSAFE {
+    p = str;
+    start = p;
+    while (*p != 0)
+      p++;
+    return (PCRE2_SIZE)(p - start);
+  }
+#else
+  return PRIV(strlen)(str);
+#endif
+}
+
+static PCRE2_SPTR
+match_original_subject(PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  MATCH_UNSAFE {
+    return __unsafe_forge_single(PCRE2_SPTR, p);
+  }
+#else
+  return p;
+#endif
+}
+
+MATCH_UNSAFE static MATCH_SPTR
+match_cursor_rebase(MATCH_SPTR base, PCRE2_SPTR p, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  MATCH_CHAR_RAW b = (MATCH_CHAR_RAW)base;
+  MATCH_CHAR_RAW q = (MATCH_CHAR_RAW)p;
+  PCRE2_SIZE offset = (PCRE2_SIZE)(q - b) / sizeof(*p);
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, b, length * sizeof(*p)) + offset;
+#else
+  (void)base;
+  (void)length;
+  return p;
+#endif
+}
+
+MATCH_UNSAFE static MATCH_SPTR
+match_cursor_rebase_view(MATCH_SPTR base, MATCH_SPTR p, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  MATCH_CHAR_RAW b = (MATCH_CHAR_RAW)base;
+  MATCH_CHAR_RAW q = (MATCH_CHAR_RAW)p;
+  PCRE2_SIZE offset = (PCRE2_SIZE)(q - b) / sizeof(*p);
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, b, length * sizeof(*p)) + offset;
+#else
+  (void)base;
+  (void)length;
+  return p;
+#endif
+}
+
+MATCH_UNSAFE static PCRE2_SPTR
+match_cursor_single(MATCH_SPTR_NULL p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_SPTR, p);
+#else
+  return p;
+#endif
+}
+
+MATCH_UNSAFE static void
+match_callout_clear_string(pcre2_callout_block *cb)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  cb->callout_string = NULL;
+#else
+  cb->callout_string = NULL;
+#endif
+}
+
+MATCH_UNSAFE static void
+match_callout_set_block(match_block *mb, pcre2_callout_block *cb)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  mb->cb = cb;
+#else
+  mb->cb = cb;
+#endif
+}
+
+MATCH_UNSAFE static void
+match_callout_set_mark(pcre2_callout_block *cb, MATCH_SPTR_NULL mark)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  cb->mark = mark;
+#else
+  cb->mark = mark;
+#endif
+}
+
+MATCH_UNSAFE static int
+match_strcmp_view(MATCH_SPTR a, MATCH_SPTR_NULL b)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return PRIV(strcmp)(match_cursor_single(a), match_cursor_single(b));
+#else
+  return PRIV(strcmp)(a, b);
+#endif
+}
+
+/* Forward the saved caller pointer, not the temporary empty-string pointer,
+so JIT callouts and match results retain the original subject. */
+static int
+match_jit_match(const pcre2_code *code, PCRE2_SPTR MATCH_NULLABLE original_subject,
+                PCRE2_SIZE length, PCRE2_SIZE start_offset, uint32_t options,
+                pcre2_match_data *match_data, pcre2_match_context *MATCH_NULLABLE mcontext)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE raw;
+  MATCH_UNSAFE {
+    raw = __unsafe_forge_single(PCRE2_SPTR, original_subject);
+    return pcre2_jit_match(code, raw, length, start_offset, options, match_data, mcontext);
+  }
+#else
+  return pcre2_jit_match(code, original_subject, length, start_offset, options, match_data, mcontext);
+#endif
+}
+
+MATCH_UNSAFE static void
+match_subject_clear(pcre2_match_data *match_data)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  match_data->subject = NULL;
+#else
+  match_data->subject = NULL;
+#endif
+}
+
+#if PCRE2_CODE_UNIT_WIDTH == 8
+MATCH_UNSAFE static MATCH_SPTR
+match_memchr(MATCH_SPTR p, int c, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  MATCH_CONST_VOID_VIEW input =
+      __unsafe_forge_bidi_indexable(const void *, p, length * sizeof(*p));
+  void *found MATCH_SINGLE = memchr(input, c, length * sizeof(*p));
+  if (found == NULL)
+    return NULL;
+  MATCH_CHAR_RAW b = (MATCH_CHAR_RAW)p;
+  MATCH_CHAR_RAW q = (MATCH_CHAR_RAW)found;
+  PCRE2_SIZE offset = (PCRE2_SIZE)(q - b) / sizeof(*p);
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, q, (length - offset) * sizeof(*p));
+#else
+  return memchr(p, c, length * sizeof(*p));
+#endif
+}
+#endif
+
+MATCH_UNSAFE static MATCH_SPTR
+match_extuni_view(uint32_t c, MATCH_SPTR p, MATCH_SPTR check, MATCH_SPTR end, BOOL utf,
+                  match_block *mb)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  PCRE2_SPTR q = PRIV(extuni)(c, match_cursor_single(p), match_cursor_single(check),
+                              match_cursor_single(end), utf, NULL);
+  return match_cursor_rebase(mb->start_subject, q, mb->end_subject - mb->start_subject);
+#else
+  PCRE2_SPTR q = PRIV(extuni)(c, p, check, end, utf, NULL);
+  return match_cursor_rebase(mb->start_subject, q, mb->end_subject - mb->start_subject);
+#endif
+}
+
+MATCH_UNSAFE static int
+match_valid_utf_view(MATCH_SPTR p, PCRE2_SIZE length, PCRE2_SIZE *startchar)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return PRIV(valid_utf)(match_cursor_single(p), length, startchar);
+#else
+  return PRIV(valid_utf)(p, length, startchar);
+#endif
+}
+
+MATCH_UNSAFE static MATCH_BYTE
+match_code_bytes(const pcre2_code *code, PCRE2_SIZE offset, PCRE2_SIZE bytes)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  const pcre2_real_code *re = (const pcre2_real_code *)code;
+  MATCH_CHAR_RAW p = (MATCH_CHAR_RAW)re + offset;
+  return __unsafe_forge_bidi_indexable(const uint8_t *, p, bytes);
+#else
+  (void)bytes;
+  return (const uint8_t *)code + offset;
+#endif
+}
+
+MATCH_UNSAFE static MATCH_SPTR
+match_code_sptr(const pcre2_code *code, PCRE2_SIZE offset, PCRE2_SIZE count)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  MATCH_BYTE p = match_code_bytes(code, offset, count * sizeof(PCRE2_UCHAR));
+  return __unsafe_forge_bidi_indexable(PCRE2_SPTR, p, count * sizeof(PCRE2_UCHAR));
+#else
+  MATCH_BYTE p = match_code_bytes(code, offset, count * sizeof(PCRE2_UCHAR));
+  return (PCRE2_SPTR)p;
+#endif
+}
+
+MATCH_UNSAFE static MATCH_BYTE
+match_code_tables(const pcre2_code *code)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  const pcre2_real_code *re = (const pcre2_real_code *)code;
+  return __unsafe_forge_bidi_indexable(const uint8_t *, re->tables, TABLES_LENGTH);
+#else
+  return ((const pcre2_real_code *)code)->tables;
+#endif
+}
+
+MATCH_UNSAFE static PCRE2_SPTR
+match_subject_from_alloc(void *p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_SPTR, p);
+#else
+  return p;
+#endif
+}
+
+MATCH_UNSAFE static void
+match_subject_copy(PCRE2_SPTR dst, MATCH_SPTR src, PCRE2_SIZE bytes)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  MATCH_VOID_VIEW d = __unsafe_forge_bidi_indexable(void *, dst, bytes);
+  MATCH_CONST_VOID_VIEW s = __unsafe_forge_bidi_indexable(const void *, src, bytes);
+  memcpy(d, s, bytes);
+#else
+  memcpy((void *)dst, src, bytes);
+#endif
+}
+
+MATCH_UNSAFE static void
+match_subject_terminate(PCRE2_SPTR dst, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  PCRE2_UCHAR *p = __unsafe_forge_bidi_indexable(PCRE2_UCHAR *, dst,
+                                                 (length + 1) * sizeof(PCRE2_UCHAR));
+  p[length] = 0;
+#else
+  ((PCRE2_UCHAR *)dst)[length] = 0;
+#endif
+}
+
+MATCH_UNSAFE static void
+match_subject_free(pcre2_match_data *match_data)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  void *p MATCH_SINGLE = __unsafe_forge_single(void *, (void *)match_data->subject);
+  match_data->memctl.free(p, match_data->memctl.memory_data);
+#else
+  match_data->memctl.free((void *)match_data->subject, match_data->memctl.memory_data);
+#endif
+}
+
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+static BOOL
+match_newline_is_view(MATCH_SPTR p, match_block *mb, BOOL utf)
+{
+  if (mb->nltype == NLTYPE_FIXED)
+  {
+    if (mb->end_subject - p < mb->nllen)
+      return FALSE;
+    p = match_cursor_rebase_view(mb->start_subject, p,
+                                 mb->end_subject - mb->start_subject);
+    return *p == mb->nl[0] &&
+           (mb->nllen == 1 || p[1] == mb->nl[1]);
+  }
+
+  if (p >= mb->end_subject)
+    return FALSE;
+  p = match_cursor_rebase_view(mb->start_subject, p,
+                               mb->end_subject - mb->start_subject);
+  return PRIV(is_newline)(match_cursor_single(p), mb->nltype,
+                          match_cursor_single(mb->end_subject), &mb->nllen, utf);
+}
+
+static BOOL
+match_newline_was_view(MATCH_SPTR p, match_block *mb, BOOL utf)
+{
+  if (mb->nltype == NLTYPE_FIXED)
+  {
+    if (p - mb->start_subject < mb->nllen)
+      return FALSE;
+    p = match_cursor_rebase_view(mb->start_subject, p,
+                                 mb->end_subject - mb->start_subject);
+    p -= mb->nllen;
+    return *p == mb->nl[0] &&
+           (mb->nllen == 1 || p[1] == mb->nl[1]);
+  }
+
+  if (p <= mb->check_subject)
+    return FALSE;
+  p = match_cursor_rebase_view(mb->start_subject, p,
+                               mb->end_subject - mb->start_subject);
+  return PRIV(was_newline)(match_cursor_single(p), mb->nltype,
+                           match_cursor_single(mb->check_subject), &mb->nllen, utf);
+}
+
+#  undef IS_NEWLINE
+#  define IS_NEWLINE(p) match_newline_is_view((p), mb, utf)
+#  undef WAS_NEWLINE
+#  define WAS_NEWLINE(p) match_newline_was_view((p), mb, utf)
+#endif
 
 /* These defines enable debugging code */
 
@@ -224,11 +853,11 @@ Returns:    nothing
 */
 
 static void
-display_frames(FILE *f, heapframe *F, heapframe *P, PCRE2_SIZE frame_size, match_block *mb,
+display_frames(FILE *f, MATCH_FRAME F, MATCH_FRAME P, PCRE2_SIZE frame_size, match_block *mb,
                pcre2_match_data *match_data, const char *s, ...)
 {
   uint32_t i;
-  heapframe *Q;
+  MATCH_FRAME Q;
   va_list ap;
   va_start(ap, s);
 
@@ -237,10 +866,11 @@ display_frames(FILE *f, heapframe *F, heapframe *P, PCRE2_SIZE frame_size, match
   va_end(ap);
 
   if (P != NULL)
-    fprintf(f, " P=%lu", ((char *)P - (char *)(match_data->heapframes)) / frame_size);
+    fprintf(f, " P=%lu", match_frame_offset(P, match_data->heapframes) / frame_size);
   fprintf(f, "\n");
 
-  for (i = 0, Q = match_data->heapframes; Q <= F; i++, Q = (heapframe *)((char *)Q + frame_size))
+  for (i = 0, Q = match_frame_view(match_data->heapframes, match_data->heapframes_size);
+       Q <= F; i++, Q = match_frame_at(Q, frame_size, frame_size))
   {
     fprintf(f, "Frame %d type=%x subj=%lu code=%d back=%lu id=%d", i, Q->group_frame_type,
             Q->eptr - mb->start_subject, *(Q->ecode), Q->back_frame, Q->return_id);
@@ -275,11 +905,11 @@ Returns:     the return from the callout, after CALLOUT_RESULT(),
 */
 
 static int
-do_callout(heapframe *F, match_block *mb, PCRE2_SIZE *lengthptr)
+do_callout(MATCH_FRAME F, match_block *mb, PCRE2_SIZE *lengthptr)
 {
   int rc;
   PCRE2_SIZE save0, save1;
-  PCRE2_SIZE *callout_ovector;
+  MATCH_CALLOUT_OVECTOR callout_ovector;
   pcre2_callout_block *cb;
 
   *lengthptr =
@@ -298,7 +928,7 @@ do_callout(heapframe *F, match_block *mb, PCRE2_SIZE *lengthptr)
   references such as Fovector[-2] are use directly, so we set up a separate
   pointer. */
 
-  callout_ovector = (PCRE2_SIZE *)(Fovector)-2;
+  callout_ovector = match_callout_ovector(F);
 
   /* The cb->version, cb->subject, and cb->subject_length fields are set
   externally and never change. */
@@ -306,8 +936,8 @@ do_callout(heapframe *F, match_block *mb, PCRE2_SIZE *lengthptr)
   cb = mb->cb;
   cb->capture_top = (uint32_t)Foffset_top / 2 + 1;
   cb->capture_last = Fcapture_last;
-  cb->offset_vector = callout_ovector;
-  cb->mark = mb->nomatch_mark;
+  cb->offset_vector = match_callout_ovector_raw(callout_ovector);
+  match_callout_set_mark(cb, mb->nomatch_mark);
   cb->start_match = (PCRE2_SIZE)(Fstart_match - mb->start_subject);
   cb->current_position = (PCRE2_SIZE)(Feptr - mb->start_subject);
   cb->pattern_position = GET(Fecode, 1);
@@ -317,7 +947,7 @@ do_callout(heapframe *F, match_block *mb, PCRE2_SIZE *lengthptr)
   {
     cb->callout_number = Fecode[1 + 2 * LINK_SIZE];
     cb->callout_string_offset = 0;
-    cb->callout_string = NULL;
+    match_callout_clear_string(cb);
     cb->callout_string_length = 0;
   }
   else // String callout
@@ -364,13 +994,13 @@ Returns:      = 0 sucessful match; number of code units matched is set
 */
 
 static int
-match_ref(PCRE2_SIZE offset, BOOL caseless, int caseopts, heapframe *F, match_block *mb,
+match_ref(PCRE2_SIZE offset, BOOL caseless, int caseopts, MATCH_FRAME F, match_block *mb,
           PCRE2_SIZE *lengthptr)
 {
-  PCRE2_SPTR p;
+  MATCH_SPTR p;
   PCRE2_SIZE length;
-  PCRE2_SPTR eptr;
-  PCRE2_SPTR eptr_start;
+  MATCH_SPTR eptr;
+  MATCH_SPTR eptr_start;
 
 #ifndef SUPPORT_UNICODE
   (void)caseopts; // Avoid compiler warning.
@@ -409,7 +1039,7 @@ match_ref(PCRE2_SIZE offset, BOOL caseless, int caseopts, heapframe *F, match_bl
 
     if (utf || (mb->poptions & PCRE2_UCP) != 0)
     {
-      PCRE2_SPTR endptr = p + length;
+      MATCH_SPTR endptr = p + length;
 
       /* Match characters up to the end of the reference. NOTE: the number of
       code units matched may differ, because in UTF-8 there are some characters
@@ -531,7 +1161,7 @@ Arguments:
 */
 
 static void
-recurse_update_offsets(heapframe *F, heapframe *P)
+recurse_update_offsets(MATCH_FRAME F, MATCH_FRAME P)
 {
   PCRE2_SIZE *dst = F->ovector;
   PCRE2_SIZE *src = P->ovector;
@@ -544,7 +1174,7 @@ recurse_update_offsets(heapframe *F, heapframe *P)
   set in the recursion; for example, the called group itself is never set. */
   PCRE2_SIZE new_top = P->offset_top;
   PCRE2_SIZE diff;
-  PCRE2_SPTR ecode = Fecode;
+  MATCH_SPTR ecode = Fecode;
 
   do
   {
@@ -719,24 +1349,28 @@ Returns:        MATCH_MATCH if matched            )  these values are >= 0
 */
 
 static int
-match(PCRE2_SPTR start_eptr, PCRE2_SPTR start_ecode, uint16_t top_bracket, PCRE2_SIZE frame_size,
+match(MATCH_SPTR start_eptr, MATCH_SPTR start_ecode, uint16_t top_bracket, PCRE2_SIZE frame_size,
       pcre2_match_data *match_data, match_block *mb)
 {
   /* Frame-handling variables */
 
-  heapframe *F;        // Current frame pointer
-  heapframe *N = NULL; // Temporary frame pointers
-  heapframe *P = NULL;
+  MATCH_FRAME F;        // Current frame pointer
+  MATCH_FRAME N;        // Temporary frame pointers
+  MATCH_FRAME P;
+  heapframe *heapframes;
+  BOOL p_is_null = TRUE;
 
-  heapframe *frames_top;                 // End of frames vector
-  heapframe *assert_accept_frame = NULL; // For passing back a frame with captures
+  start_eptr = match_cursor_rebase_view(mb->start_subject, start_eptr,
+                                        mb->true_end_subject - mb->start_subject);
+
+  MATCH_FRAME_NULL assert_accept_frame = NULL; // For passing back a frame with captures
   PCRE2_SIZE frame_copy_size;            // Amount to copy when creating a new frame
 
   /* Local variables that do not need to be preserved over calls to RMATCH(). */
 
-  PCRE2_SPTR branch_end = NULL;
-  PCRE2_SPTR branch_start;
-  PCRE2_SPTR bracode; // Temp pointer to start of group
+  MATCH_SPTR branch_end = NULL;
+  MATCH_SPTR branch_start;
+  MATCH_SPTR bracode; // Temp pointer to start of group
   PCRE2_SIZE offset;  // Used for group offsets
   PCRE2_SIZE length;  // Used for various length calculations
 
@@ -747,6 +1381,9 @@ match(PCRE2_SPTR start_eptr, PCRE2_SPTR start_ecode, uint16_t top_bracket, PCRE2
 
   uint32_t i;                // Used for local loops
   uint32_t fc;               // Character values
+  uint32_t field_value = 0;  // Sequenced frame-field value
+  PCRE2_SIZE field_size = 0; // Sequenced frame-field size
+  MATCH_SPTR field_ptr = start_eptr; // Sequenced frame-field cursor
   uint32_t number;           // Used for group and other numbers
   uint32_t reptype = 0;      // Type of repetition (0 to avoid compiler warning)
   uint32_t group_frame_type; // Specifies type for new group frames
@@ -771,13 +1408,17 @@ match(PCRE2_SPTR start_eptr, PCRE2_SPTR start_ecode, uint16_t top_bracket, PCRE2
 
   /* Set up the first frame and the end of the frames vector. */
 
-  F = match_data->heapframes;
-  frames_top = (heapframe *)((char *)F + match_data->heapframes_size);
-
+  if (match_data->heapframes == NULL)
+    return PCRE2_ERROR_NOMEMORY;
+  heapframes = match_data->heapframes;
+  F = match_frame_view(heapframes, match_data->heapframes_size);
+  N = F;
+  P = F;
   Frdepth = 0;                       // "Recursion" depth
   Fcapture_last = 0;                 // Number of most recent capture
   Fcurrent_recurse = RECURSE_UNSET;  // Not pattern recursing.
-  Fstart_match = Feptr = start_eptr; // Current data pointer and start match
+  Feptr = start_eptr;                // Current data pointer
+  Fstart_match = Feptr;              // Start match
   Fmark = NULL;                      // Most recent mark
   Foffset_top = 0;                   // End of captures within the frame
   Flast_group_offset = PCRE2_UNSET;  // Saved frame of most recent group
@@ -792,12 +1433,14 @@ MATCH_RECURSE:
   /* Set up a new backtracking frame. If the vector is full, get a new one,
   doubling the size, but constrained by the heap limit (which is in KiB). */
 
-  N = (heapframe *)((char *)F + frame_size);
-  if ((heapframe *)((char *)N + frame_size) >= frames_top)
+  N = match_frame_at(F, frame_size, 0);
+  if (match_frame_offset(N, heapframes) + frame_size >=
+      match_data->heapframes_size)
   {
-    heapframe *new;
+    MATCH_FRAME new;
+    MATCH_FRAME_NULL new_allocation;
     PCRE2_SIZE newsize;
-    PCRE2_SIZE usedsize = (char *)N - (char *)(match_data->heapframes);
+    PCRE2_SIZE usedsize = match_frame_offset(N, heapframes);
 
     if (match_data->heapframes_size >= PCRE2_SIZE_MAX / 2)
     {
@@ -832,19 +1475,22 @@ MATCH_RECURSE:
 
     if (newsize - usedsize < frame_size)
       return PCRE2_ERROR_HEAPLIMIT;
-    new = match_data->memctl.malloc(newsize, match_data->memctl.memory_data);
-    if (new == NULL)
+    new_allocation = match_frame_alloc(
+        match_data->memctl.malloc(newsize, match_data->memctl.memory_data), newsize);
+    if (new_allocation == NULL)
       return PCRE2_ERROR_NOMEMORY;
-    memcpy(new, match_data->heapframes, usedsize);
+    new = match_frame_view_existing(new_allocation, newsize);
+    match_frame_copy_raw(new, heapframes, usedsize);
 
-    N = (heapframe *)((char *)new + usedsize);
-    F = (heapframe *)((char *)N - frame_size);
+    N = match_frame_at(new, usedsize, frame_size);
+    F = match_frame_at(N, -(ptrdiff_t)frame_size, frame_size);
 
-    match_data->memctl.free(match_data->heapframes, match_data->memctl.memory_data);
-    match_data->heapframes = new;
+    match_frame_free(match_data);
+    heapframes = match_frame_raw(new);
+    match_data->heapframes = heapframes;
     match_data->heapframes_size = newsize;
-    frames_top = (heapframe *)((char *)new + newsize);
   }
+  N = match_frame_at(N, 0, frame_size);
 
 #ifdef DEBUG_SHOW_RMATCH
   fprintf(stderr, "++ RMATCH %d frame=%d", Freturn_id, Frdepth + 1);
@@ -886,8 +1532,7 @@ MATCH_RECURSE:
   "recursion" depth (i.e. the new frame's index) and then make the new frame
   current. */
 
-  memcpy((char *)N + offsetof(heapframe, eptr), (char *)F + offsetof(heapframe, eptr),
-         frame_copy_size);
+  match_frame_copy(N, F, offsetof(heapframe, eptr), frame_copy_size);
 
   N->rdepth = Frdepth + 1;
   F = N;
@@ -905,7 +1550,7 @@ NEW_FRAME:
 
   if (group_frame_type != 0)
   {
-    Flast_group_offset = (char *)F - (char *)match_data->heapframes;
+    Flast_group_offset = match_frame_offset(F, heapframes);
     if (GF_IDMASK(group_frame_type) == GF_RECURSE)
       Fcurrent_recurse = GF_DATAMASK(group_frame_type);
     group_frame_type = 0;
@@ -959,8 +1604,9 @@ NEW_FRAME:
         if (offset == PCRE2_UNSET)
           return PCRE2_ERROR_INTERNAL;
 
-        N = (heapframe *)((char *)match_data->heapframes + offset);
-        P = (heapframe *)((char *)N - frame_size);
+        N = match_frame_at_raw(heapframes, offset, frame_size);
+        P = match_frame_at(N, -(ptrdiff_t)frame_size, frame_size);
+        p_is_null = FALSE;
         if (N->group_frame_type == (GF_CAPTURE | number) ||
             GF_IDMASK(N->group_frame_type) == GF_RECURSE)
           break;
@@ -1003,8 +1649,9 @@ NEW_FRAME:
           if (offset == PCRE2_UNSET)
             return PCRE2_ERROR_INTERNAL;
 
-          N = (heapframe *)((char *)match_data->heapframes + offset);
-          P = (heapframe *)((char *)N - frame_size);
+          N = match_frame_at_raw(heapframes, offset, frame_size);
+          P = match_frame_at(N, -(ptrdiff_t)frame_size, frame_size);
+        p_is_null = FALSE;
           if (GF_IDMASK(N->group_frame_type) == GF_ASSERT ||
               GF_IDMASK(N->group_frame_type) == GF_CONDASSERT)
             break;
@@ -1037,8 +1684,9 @@ NEW_FRAME:
           if (offset == PCRE2_UNSET)
             return PCRE2_ERROR_INTERNAL;
 
-          N = (heapframe *)((char *)match_data->heapframes + offset);
-          P = (heapframe *)((char *)N - frame_size);
+          N = match_frame_at_raw(heapframes, offset, frame_size);
+          P = match_frame_at(N, -(ptrdiff_t)frame_size, frame_size);
+        p_is_null = FALSE;
           if (GF_IDMASK(N->group_frame_type) == GF_RECURSE)
             break;
           offset = P->last_group_offset;
@@ -1409,13 +2057,13 @@ NEW_FRAME:
 
 #define Llength     F->byte1
 #define Loclength   F->byte2
-#define Lstart_eptr F->fields.char_repeat.start_eptr
-#define Lcharptr    F->fields.char_repeat.charptr
-#define Lmin        F->fields.char_repeat.min
-#define Lmax        F->fields.char_repeat.max
-#define Lc          F->fields.char_repeat.c
-#define Loc         F->fields.char_repeat.oc.oc
-#define Loccu       F->fields.char_repeat.oc.occu
+#define Lstart_eptr MATCH_FRAME_FIELD(F, char_repeat)->start_eptr
+#define Lcharptr    MATCH_FRAME_FIELD(F, char_repeat)->charptr
+#define Lmin        MATCH_FRAME_FIELD(F, char_repeat)->min
+#define Lmax        MATCH_FRAME_FIELD(F, char_repeat)->max
+#define Lc          MATCH_FRAME_FIELD(F, char_repeat)->c
+#define Loc         MATCH_FRAME_FIELD(F, char_repeat)->oc.oc
+#define Loccu       MATCH_FRAME_FIELD(F, char_repeat)->oc.occu
 
     case OP_EXACT:
     case OP_EXACTI:
@@ -1520,10 +2168,14 @@ NEW_FRAME:
         if (length > 1)
         {
           uint32_t othercase;
+          PCRE2_UCHAR othercase_buffer[4];
 
           if (Fop >= OP_STARI && // Caseless
               (othercase = UCD_OTHERCASE(fc)) != fc)
-            Loclength = (uint8_t)PRIV(ord2utf)(othercase, Loccu);
+          {
+            Loclength = (uint8_t)PRIV(ord2utf)(othercase, othercase_buffer);
+            memcpy(Loccu, othercase_buffer, CU2BYTES(Loclength));
+          }
           else
             Loclength = 0;
 
@@ -1644,14 +2296,20 @@ NEW_FRAME:
         else
 #endif /* SUPPORT_UNICODE */
           /* Lc will be < 128 in UTF-8 mode. */
-          Loc = mb->fcc[Lc];
+          {
+            field_value = Lc;
+            Loc = mb->fcc[field_value];
+          }
 #else /* 16-bit & 32-bit */
 #ifdef SUPPORT_UNICODE
         if ((utf || ucp) && Lc > 127)
           Loc = UCD_OTHERCASE(Lc);
         else
 #endif /* SUPPORT_UNICODE */
-          Loc = TABLE_GET(Lc, mb->fcc, Lc);
+          {
+            field_value = Lc;
+            Loc = TABLE_GET(field_value, mb->fcc, field_value);
+          }
 #endif /* PCRE2_CODE_UNIT_WIDTH == 8 */
 
         for (i = 1; i <= Lmin; i++)
@@ -1822,11 +2480,11 @@ NEW_FRAME:
       very much to the time taken, but character matching *is* what this is all
       about... */
 
-#define Lstart_eptr F->fields.charnot_repeat.start_eptr
-#define Lmin        F->fields.charnot_repeat.min
-#define Lmax        F->fields.charnot_repeat.max
-#define Lc          F->fields.charnot_repeat.c
-#define Loc         F->fields.charnot_repeat.oc
+#define Lstart_eptr MATCH_FRAME_FIELD(F, charnot_repeat)->start_eptr
+#define Lmin        MATCH_FRAME_FIELD(F, charnot_repeat)->min
+#define Lmax        MATCH_FRAME_FIELD(F, charnot_repeat)->max
+#define Lc          MATCH_FRAME_FIELD(F, charnot_repeat)->c
+#define Loc         MATCH_FRAME_FIELD(F, charnot_repeat)->oc
 
     case OP_NOTEXACT:
     case OP_NOTEXACTI:
@@ -1920,7 +2578,10 @@ NEW_FRAME:
         else
 #endif /* SUPPORT_UNICODE */
 
-          Loc = TABLE_GET(Lc, mb->fcc, Lc); // Other case from table
+          {
+            field_value = Lc;
+            Loc = mb->fcc[field_value]; // Other case from table
+          }
 
 #ifdef SUPPORT_UNICODE
         if (utf)
@@ -2272,11 +2933,11 @@ NEW_FRAME:
       OP_CLASS and OP_NCLASS occurs when a data character outside the range is
       encountered. */
 
-#define Lbyte_map_address F->fields.class_repeat.byte_map_address
+#define Lbyte_map_address MATCH_FRAME_FIELD(F, class_repeat)->byte_map_address
 #define Lbyte_map         ((const unsigned char *)Lbyte_map_address)
-#define Lstart_eptr       F->fields.class_repeat.start_eptr
-#define Lmin              F->fields.class_repeat.min
-#define Lmax              F->fields.class_repeat.max
+#define Lstart_eptr       MATCH_FRAME_FIELD(F, class_repeat)->start_eptr
+#define Lmin              MATCH_FRAME_FIELD(F, class_repeat)->min
+#define Lmax              MATCH_FRAME_FIELD(F, class_repeat)->max
 
     case OP_NCLASS:
     case OP_CLASS:
@@ -2552,10 +3213,10 @@ NEW_FRAME:
       32-bit libraries, codepoints greater than 255 may be encountered even when
       UTF is not supported. */
 
-#define Lstart_eptr  F->fields.xclass_repeat.start_eptr
-#define Lxclass_data F->fields.xclass_repeat.xclass_data
-#define Lmin         F->fields.xclass_repeat.min
-#define Lmax         F->fields.xclass_repeat.max
+#define Lstart_eptr  MATCH_FRAME_FIELD(F, xclass_repeat)->start_eptr
+#define Lxclass_data MATCH_FRAME_FIELD(F, xclass_repeat)->xclass_data
+#define Lmin         MATCH_FRAME_FIELD(F, xclass_repeat)->min
+#define Lmax         MATCH_FRAME_FIELD(F, xclass_repeat)->max
 
 #ifdef SUPPORT_WIDE_CHARS
     case OP_XCLASS:
@@ -2704,11 +3365,11 @@ NEW_FRAME:
       there is complex nesting or logical operations within the character
       class. */
 
-#define Lstart_eptr  F->fields.eclass_repeat.start_eptr
-#define Leclass_data F->fields.eclass_repeat.eclass_data
-#define Leclass_len  F->fields.eclass_repeat.eclass_len
-#define Lmin         F->fields.eclass_repeat.min
-#define Lmax         F->fields.eclass_repeat.max
+#define Lstart_eptr  MATCH_FRAME_FIELD(F, eclass_repeat)->start_eptr
+#define Leclass_data MATCH_FRAME_FIELD(F, eclass_repeat)->eclass_data
+#define Leclass_len  MATCH_FRAME_FIELD(F, eclass_repeat)->eclass_len
+#define Lmin         MATCH_FRAME_FIELD(F, eclass_repeat)->min
+#define Lmax         MATCH_FRAME_FIELD(F, eclass_repeat)->max
 
 #ifdef SUPPORT_WIDE_CHARS
     case OP_ECLASS:
@@ -2761,7 +3422,9 @@ NEW_FRAME:
           }
 
           GETCHARINCTEST(fc, Feptr);
-          if (!PRIV(eclass)(fc, Leclass_data, Leclass_data + Leclass_len,
+          field_ptr = Leclass_data;
+          field_size = Leclass_len;
+          if (!PRIV(eclass)(fc, field_ptr, field_ptr + field_size,
                             (const uint8_t *)mb->start_code, utf))
             RRETURN(MATCH_NOMATCH);
         }
@@ -2790,7 +3453,9 @@ NEW_FRAME:
             }
 
             GETCHARINCTEST(fc, Feptr);
-            if (!PRIV(eclass)(fc, Leclass_data, Leclass_data + Leclass_len,
+            field_ptr = Leclass_data;
+            field_size = Leclass_len;
+            if (!PRIV(eclass)(fc, field_ptr, field_ptr + field_size,
                               (const uint8_t *)mb->start_code, utf))
               RRETURN(MATCH_NOMATCH);
           }
@@ -2816,7 +3481,9 @@ NEW_FRAME:
 #else
             fc = *Feptr;
 #endif
-            if (!PRIV(eclass)(fc, Leclass_data, Leclass_data + Leclass_len,
+            field_ptr = Leclass_data;
+            field_size = Leclass_len;
+            if (!PRIV(eclass)(fc, field_ptr, field_ptr + field_size,
                               (const uint8_t *)mb->start_code, utf))
               break;
             Feptr += len;
@@ -3240,7 +3907,7 @@ NEW_FRAME:
       else
       {
         GETCHARINCTEST(fc, Feptr);
-        Feptr = PRIV(extuni)(fc, Feptr, mb->check_subject, mb->end_subject, utf, NULL);
+        Feptr = match_extuni_view(fc, Feptr, mb->check_subject, mb->end_subject, utf, mb);
       }
 
       CHECK_PARTIAL();
@@ -3255,11 +3922,11 @@ NEW_FRAME:
       does not need to be in a stack frame as it is not used within an RMATCH()
       loop. */
 
-#define Lstart_eptr F->fields.type_repeat.start_eptr
-#define Lmin        F->fields.type_repeat.min
-#define Lmax        F->fields.type_repeat.max
-#define Lctype      F->fields.type_repeat.ctype
-#define Lpropvalue  F->fields.type_repeat.propvalue
+#define Lstart_eptr MATCH_FRAME_FIELD(F, type_repeat)->start_eptr
+#define Lmin        MATCH_FRAME_FIELD(F, type_repeat)->min
+#define Lmax        MATCH_FRAME_FIELD(F, type_repeat)->max
+#define Lctype      MATCH_FRAME_FIELD(F, type_repeat)->ctype
+#define Lpropvalue  MATCH_FRAME_FIELD(F, type_repeat)->propvalue
 
     case OP_TYPEEXACT:
       Lmin = Lmax = GET2(Fecode, 1);
@@ -3619,7 +4286,7 @@ NEW_FRAME:
             else
             {
               GETCHARINCTEST(fc, Feptr);
-              Feptr = PRIV(extuni)(fc, Feptr, mb->check_subject, mb->end_subject, utf, NULL);
+              Feptr = match_extuni_view(fc, Feptr, mb->check_subject, mb->end_subject, utf, mb);
             }
 
             CHECK_PARTIAL();
@@ -3677,9 +4344,10 @@ NEW_FRAME:
             break;
 
           case OP_ANYBYTE:
-            if (Feptr > mb->end_subject - Lmin)
+            field_value = Lmin;
+            if (Feptr > mb->end_subject - field_value)
               RRETURN(MATCH_NOMATCH);
-            Feptr += Lmin;
+            Feptr += field_value;
             break;
 
           case OP_ANYNL:
@@ -3957,13 +4625,14 @@ NEW_FRAME:
             break;
 
           case OP_ALLANY:
-            if (Feptr > mb->end_subject - Lmin)
+            field_value = Lmin;
+            if (Feptr > mb->end_subject - field_value)
             {
               SCHECK_PARTIAL();
               RRETURN(MATCH_NOMATCH);
             }
 
-            Feptr += Lmin;
+            Feptr += field_value;
             break;
 
             /* This OP_ANYBYTE case will never be reached because \C gets turned
@@ -4572,7 +5241,7 @@ NEW_FRAME:
             else
             {
               GETCHARINCTEST(fc, Feptr);
-              Feptr = PRIV(extuni)(fc, Feptr, mb->check_subject, mb->end_subject, utf, NULL);
+              Feptr = match_extuni_view(fc, Feptr, mb->check_subject, mb->end_subject, utf, mb);
             }
 
             CHECK_PARTIAL();
@@ -5244,7 +5913,7 @@ NEW_FRAME:
             else
             {
               GETCHARINCTEST(fc, Feptr);
-              Feptr = PRIV(extuni)(fc, Feptr, mb->check_subject, mb->end_subject, utf, NULL);
+              Feptr = match_extuni_view(fc, Feptr, mb->check_subject, mb->end_subject, utf, mb);
             }
 
             CHECK_PARTIAL();
@@ -5263,7 +5932,7 @@ NEW_FRAME:
           for (;;)
           {
             int lgb, rgb;
-            PCRE2_SPTR fptr;
+            MATCH_SPTR fptr;
 
             if (Feptr <= Lstart_eptr)
               break; // At start of char run
@@ -5932,11 +6601,11 @@ NEW_FRAME:
       OP_DNREFI are used. In this case we must scan the list of groups to which
       the name refers, and use the first one that is set. */
 
-#define Lstart    F->fields.ref_repeat.start
-#define Loffset   F->fields.ref_repeat.offset
-#define Llength   F->fields.ref_repeat.length
-#define Lmin      F->fields.ref_repeat.min
-#define Lmax      F->fields.ref_repeat.max
+#define Lstart    MATCH_FRAME_FIELD(F, ref_repeat)->start
+#define Loffset   MATCH_FRAME_FIELD(F, ref_repeat)->offset
+#define Llength   MATCH_FRAME_FIELD(F, ref_repeat)->length
+#define Lmin      MATCH_FRAME_FIELD(F, ref_repeat)->min
+#define Lmax      MATCH_FRAME_FIELD(F, ref_repeat)->max
 #define Lcaseless F->byte1
 #define Lcaseopts F->byte2
 
@@ -5946,7 +6615,7 @@ NEW_FRAME:
       Lcaseopts = (uint8_t)((Fop == OP_DNREFI) ? Fecode[1 + 2 * IMM2_SIZE] : 0);
       {
         int count = GET2(Fecode, 1 + IMM2_SIZE);
-        PCRE2_SPTR slot = mb->name_table + GET2(Fecode, 1) * mb->name_entry_size;
+        MATCH_SPTR slot = mb->name_table + GET2(Fecode, 1) * mb->name_entry_size;
         Fecode += 1 + 2 * IMM2_SIZE + (Fop == OP_DNREFI ? 1 : 0);
 
         while (count-- > 0)
@@ -6204,7 +6873,7 @@ NEW_FRAME:
 
     case OP_BRAZERO:
       {
-        PCRE2_SPTR next_ecode;
+        MATCH_SPTR next_ecode;
 
         Fecode++;
         RMATCH(Fecode, RM9);
@@ -6221,7 +6890,7 @@ NEW_FRAME:
 
     case OP_BRAMINZERO:
       {
-        PCRE2_SPTR next_ecode;
+        MATCH_SPTR next_ecode;
 
         Fecode++;
         next_ecode = Fecode;
@@ -6237,7 +6906,7 @@ NEW_FRAME:
 
     case OP_SKIPZERO:
       {
-        PCRE2_SPTR next_ecode = Fecode + 1;
+        MATCH_SPTR next_ecode = Fecode + 1;
         do
           next_ecode += GET(next_ecode, 1);
         while (*next_ecode == OP_ALT);
@@ -6252,9 +6921,9 @@ NEW_FRAME:
       brackets will always be OP_KETRPOS, which returns MATCH_KETRPOS without
       going further in the pattern. */
 
-#define Lstart_eptr   F->fields.op_brapos.start_eptr
-#define Lstart_group  F->fields.op_brapos.start_group
-#define Lframe_type   F->fields.op_brapos.frame_type
+#define Lstart_eptr   MATCH_FRAME_FIELD(F, op_brapos)->start_eptr
+#define Lstart_group  MATCH_FRAME_FIELD(F, op_brapos)->start_group
+#define Lframe_type   MATCH_FRAME_FIELD(F, op_brapos)->frame_type
 #define Lmatched_once F->byte1
 #define Lzero_allowed F->byte2
 
@@ -6309,7 +6978,7 @@ NEW_FRAME:
 
         if (rrc == MATCH_THEN)
         {
-          PCRE2_SPTR next_ecode = Fecode + GET(Fecode, 1);
+          MATCH_SPTR next_ecode = Fecode + GET(Fecode, 1);
           if (mb->verb_ecode_ptr < next_ecode && (*Fecode == OP_ALT || *next_ecode == OP_ALT))
             rrc = MATCH_NOMATCH;
         }
@@ -6347,7 +7016,7 @@ NEW_FRAME:
       however, because that would make handling assertions and once-only brackets
       messier when there is nothing to go back to. */
 
-#define Lframe_type F->fields.op_bra.frame_type
+#define Lframe_type MATCH_FRAME_FIELD(F, op_bra)->frame_type
 
     case OP_BRA:
       if (mb->hasthen || Frdepth == 0)
@@ -6358,8 +7027,8 @@ NEW_FRAME:
 
       for (;;)
       {
-        PCRE2_SPTR current_branch = Fecode;
-        PCRE2_SPTR next_branch = current_branch + GET(current_branch, 1);
+        MATCH_SPTR current_branch = Fecode;
+        MATCH_SPTR next_branch = current_branch + GET(current_branch, 1);
 
         if (*next_branch != OP_ALT)
           break;
@@ -6412,7 +7081,7 @@ NEW_FRAME:
         RMATCH(Fecode + PRIV(OP_lengths)[*Fecode], RM2);
         if (rrc == MATCH_THEN)
         {
-          PCRE2_SPTR next_ecode = Fecode + GET(Fecode, 1);
+          MATCH_SPTR next_ecode = Fecode + GET(Fecode, 1);
           if (mb->verb_ecode_ptr < next_ecode && (*Fecode == OP_ALT || *next_ecode == OP_ALT))
             rrc = MATCH_NOMATCH;
         }
@@ -6436,8 +7105,8 @@ NEW_FRAME:
       subpatterns. For a whole-pattern recursion, we have to infer the number
       zero. */
 
-#define Lstart_branch F->fields.op_recurse.start_branch
-#define Lframe_type   F->fields.op_recurse.frame_type
+#define Lstart_branch MATCH_FRAME_FIELD(F, op_recurse)->start_branch
+#define Lframe_type   MATCH_FRAME_FIELD(F, op_recurse)->frame_type
 
     case OP_RECURSE:
       bracode = mb->start_code + GET(Fecode, 1);
@@ -6455,8 +7124,9 @@ NEW_FRAME:
         offset = Flast_group_offset;
         while (offset != PCRE2_UNSET)
         {
-          N = (heapframe *)((char *)match_data->heapframes + offset);
-          P = (heapframe *)((char *)N - frame_size);
+          N = match_frame_at_raw(heapframes, offset, frame_size);
+          P = match_frame_at(N, -(ptrdiff_t)frame_size, frame_size);
+        p_is_null = FALSE;
           if (N->group_frame_type == (GF_RECURSE | number))
           {
             if (Feptr == P->eptr && mb->last_used_ptr == P->recurse_last_used &&
@@ -6478,11 +7148,13 @@ NEW_FRAME:
 
       for (;;)
       {
-        PCRE2_SPTR next_ecode;
+        MATCH_SPTR next_ecode;
 
         group_frame_type = Lframe_type;
-        RMATCH(Lstart_branch + PRIV(OP_lengths)[*Lstart_branch], RM11);
-        next_ecode = Lstart_branch + GET(Lstart_branch, 1);
+        field_ptr = Lstart_branch;
+        RMATCH(field_ptr + PRIV(OP_lengths)[*field_ptr], RM11);
+        next_ecode = Lstart_branch;
+        next_ecode = next_ecode + GET(next_ecode, 1);
 
         /* Handle backtracking verbs, which are defined in a range that can
         easily be tested for. PCRE does not allow THEN, SKIP, PRUNE or COMMIT to
@@ -6536,7 +7208,9 @@ NEW_FRAME:
         RMATCH(Fecode + PRIV(OP_lengths)[*Fecode], RM3);
         if (rrc == MATCH_ACCEPT)
         {
-          memcpy(Fovector, (char *)assert_accept_frame + offsetof(heapframe, ovector),
+          if (assert_accept_frame == NULL)
+            return PCRE2_ERROR_INTERNAL;
+          match_frame_copy_ovector(F, assert_accept_frame, offsetof(heapframe, ovector),
                  assert_accept_frame->offset_top * sizeof(PCRE2_SIZE));
           Foffset_top = assert_accept_frame->offset_top;
           Fcapture_last = assert_accept_frame->capture_last;
@@ -6606,17 +7280,17 @@ NEW_FRAME:
       /* ===================================================================== */
       /* Handle scan substring operation. */
 
-#define Lsaved_end_subject F->fields.op_assert_scs.saved_end_subject
-#define Lsaved_eptr        F->fields.op_assert_scs.saved_eptr
-#define Ltrue_end_extra    F->fields.op_assert_scs.true_end_extra
-#define Lsaved_moptions    F->fields.op_assert_scs.saved_moptions
+#define Lsaved_end_subject MATCH_FRAME_FIELD(F, op_assert_scs)->saved_end_subject
+#define Lsaved_eptr        MATCH_FRAME_FIELD(F, op_assert_scs)->saved_eptr
+#define Ltrue_end_extra    MATCH_FRAME_FIELD(F, op_assert_scs)->true_end_extra
+#define Lsaved_moptions    MATCH_FRAME_FIELD(F, op_assert_scs)->saved_moptions
 
     case OP_ASSERT_SCS:
       length = 0;
       {
-        PCRE2_SPTR ecode = Fecode + 1 + LINK_SIZE;
+        MATCH_SPTR ecode = Fecode + 1 + LINK_SIZE;
         int count;
-        PCRE2_SPTR slot;
+        MATCH_SPTR slot;
 
         /* Disable compiler warning. */
         offset = 0;
@@ -6680,7 +7354,8 @@ NEW_FRAME:
       Lsaved_moptions = mb->moptions;
 
       Feptr = mb->start_subject + Fovector[offset];
-      mb->true_end_subject = mb->end_subject = mb->start_subject + Fovector[offset + 1];
+      mb->end_subject = mb->start_subject + Fovector[offset + 1];
+      mb->true_end_subject = mb->end_subject;
       mb->moptions &= ~PCRE2_NOTEOL;
 
       for (;;)
@@ -6689,13 +7364,16 @@ NEW_FRAME:
         RMATCH(Fecode + 1 + LINK_SIZE + length, RM38);
         if (rrc == MATCH_ACCEPT)
         {
-          memcpy(Fovector, (char *)assert_accept_frame + offsetof(heapframe, ovector),
+          if (assert_accept_frame == NULL)
+            return PCRE2_ERROR_INTERNAL;
+          match_frame_copy_ovector(F, assert_accept_frame, offsetof(heapframe, ovector),
                  assert_accept_frame->offset_top * sizeof(PCRE2_SIZE));
           Foffset_top = assert_accept_frame->offset_top;
           Fcapture_last = assert_accept_frame->capture_last;
           Fmark = assert_accept_frame->mark;
           mb->end_subject = Lsaved_end_subject;
-          mb->true_end_subject = mb->end_subject + Ltrue_end_extra;
+          field_size = Ltrue_end_extra;
+          mb->true_end_subject = mb->end_subject + field_size;
           mb->moptions = Lsaved_moptions;
           break;
         }
@@ -6703,7 +7381,8 @@ NEW_FRAME:
         if (rrc != MATCH_NOMATCH && rrc != MATCH_THEN)
         {
           mb->end_subject = Lsaved_end_subject;
-          mb->true_end_subject = mb->end_subject + Ltrue_end_extra;
+          field_size = Ltrue_end_extra;
+          mb->true_end_subject = mb->end_subject + field_size;
           mb->moptions = Lsaved_moptions;
           RRETURN(rrc);
         }
@@ -6712,7 +7391,8 @@ NEW_FRAME:
         if (*Fecode != OP_ALT)
         {
           mb->end_subject = Lsaved_end_subject;
-          mb->true_end_subject = mb->end_subject + Ltrue_end_extra;
+          field_size = Ltrue_end_extra;
+          mb->true_end_subject = mb->end_subject + field_size;
           mb->moptions = Lsaved_moptions;
           RRETURN(MATCH_NOMATCH);
         }
@@ -6755,8 +7435,8 @@ NEW_FRAME:
       past the end of the item if there is only one branch, but that's exactly
       what we want. */
 
-#define Lstart_branch F->fields.op_cond.start_branch
-#define Llength       F->fields.op_cond.length
+#define Lstart_branch MATCH_FRAME_FIELD(F, op_cond)->start_branch
+#define Llength       MATCH_FRAME_FIELD(F, op_cond)->length
 #define Lpositive     F->byte1
 
     case OP_COND:
@@ -6770,8 +7450,9 @@ NEW_FRAME:
       or callout. */
 
       Llength = GET(Fecode, 1); // Offset to the second branch
-      if (Fecode[Llength] != OP_ALT)
-        Llength -= 1 + LINK_SIZE;
+      field_size = Llength;
+      if (Fecode[field_size] != OP_ALT)
+        Llength = field_size - 1 - LINK_SIZE;
       Fecode += 1 + LINK_SIZE; // From this opcode
 
       /* Because of the way auto-callout works during compile, a callout item is
@@ -6811,7 +7492,7 @@ NEW_FRAME:
         if (Fcurrent_recurse != RECURSE_UNSET)
         {
           int count = GET2(Fecode, 1 + IMM2_SIZE);
-          PCRE2_SPTR slot = mb->name_table + GET2(Fecode, 1) * mb->name_entry_size;
+          MATCH_SPTR slot = mb->name_table + GET2(Fecode, 1) * mb->name_entry_size;
           while (count-- > 0)
           {
             number = GET2(slot, 0);
@@ -6832,7 +7513,7 @@ NEW_FRAME:
       case OP_DNCREF: // Duplicate named group used test
         {
           int count = GET2(Fecode, 1 + IMM2_SIZE);
-          PCRE2_SPTR slot = mb->name_table + GET2(Fecode, 1) * mb->name_entry_size;
+          MATCH_SPTR slot = mb->name_table + GET2(Fecode, 1) * mb->name_entry_size;
           while (count-- > 0)
           {
             offset = (GET2(slot, 0) << 1) - 2;
@@ -6864,12 +7545,15 @@ NEW_FRAME:
         for (;;)
         {
           group_frame_type = GF_CONDASSERT;
-          RMATCH(Lstart_branch + PRIV(OP_lengths)[*Lstart_branch], RM5);
+          field_ptr = Lstart_branch;
+          RMATCH(field_ptr + PRIV(OP_lengths)[*field_ptr], RM5);
 
           switch (rrc)
           {
           case MATCH_ACCEPT: // Save captures
-            memcpy(Fovector, (char *)assert_accept_frame + offsetof(heapframe, ovector),
+            if (assert_accept_frame == NULL)
+              return PCRE2_ERROR_INTERNAL;
+            match_frame_copy_ovector(F, assert_accept_frame, offsetof(heapframe, ovector),
                    assert_accept_frame->offset_top * sizeof(PCRE2_SIZE));
             Foffset_top = assert_accept_frame->offset_top;
             Fcapture_last = assert_accept_frame->capture_last;
@@ -6998,8 +7682,8 @@ NEW_FRAME:
       the start to move back even the minimum amount, fail. When working with
       UTF-8 we move back a number of characters, not bytes. */
 
-#define Lmin F->fields.op_vreverse.min
-#define Lmax F->fields.op_vreverse.max
+#define Lmin MATCH_FRAME_FIELD(F, op_vreverse)->min
+#define Lmax MATCH_FRAME_FIELD(F, op_vreverse)->max
 
     case OP_VREVERSE:
       Lmin = GET2(Fecode, 1);
@@ -7103,8 +7787,9 @@ NEW_FRAME:
 
       if (*bracode != OP_BRA && *bracode != OP_COND)
       {
-        N = (heapframe *)((char *)match_data->heapframes + Flast_group_offset);
-        P = (heapframe *)((char *)N - frame_size);
+        N = match_frame_at_raw(heapframes, Flast_group_offset, frame_size);
+        P = match_frame_at(N, -(ptrdiff_t)frame_size, frame_size);
+        p_is_null = FALSE;
         Flast_group_offset = P->last_group_offset;
 
 #ifdef DEBUG_SHOW_RMATCH
@@ -7126,17 +7811,20 @@ NEW_FRAME:
           if ((*bracode == OP_ASSERTBACK || *bracode == OP_ASSERTBACK_NOT) &&
               branch_start[1 + LINK_SIZE] == OP_VREVERSE && Feptr != P->eptr)
             RRETURN(MATCH_NOMATCH);
-          memcpy((char *)P + offsetof(heapframe, ovector), Fovector,
+          match_frame_store_ovector(P, F, offsetof(heapframe, ovector),
                  Foffset_top * sizeof(PCRE2_SIZE));
           P->offset_top = Foffset_top;
           P->capture_last = Fcapture_last;
           P->mark = Fmark;
-          Fback_frame = (char *)F - (char *)P;
+          Fback_frame = match_frame_diff(F, P);
           RRETURN(MATCH_MATCH);
         }
       }
       else
-        P = NULL; // Indicates starting frame not recorded
+      {
+        p_is_null = TRUE; // Indicates starting frame not recorded
+        P = F;
+      }
 
       /* The group was not a conditional assertion. */
 
@@ -7163,8 +7851,9 @@ NEW_FRAME:
         if (offset == PCRE2_UNSET)
           return PCRE2_ERROR_INTERNAL;
 
-        N = (heapframe *)((char *)match_data->heapframes + offset);
-        P = (heapframe *)((char *)N - frame_size);
+        N = match_frame_at_raw(heapframes, offset, frame_size);
+        P = match_frame_at(N, -(ptrdiff_t)frame_size, frame_size);
+        p_is_null = FALSE;
         Flast_group_offset = P->last_group_offset;
 
         /* Reinstate the previous set of captures and then carry on after the
@@ -7226,7 +7915,7 @@ NEW_FRAME:
         frame so that it points to the final branch. */
 
       case OP_ONCE:
-        Fback_frame = ((char *)F - (char *)P);
+        Fback_frame = match_frame_diff(F, P);
         for (;;)
         {
           uint32_t y = GET(P->ecode, 1);
@@ -7254,14 +7943,15 @@ NEW_FRAME:
         pattern. */
 
       case OP_ASSERT_SCS:
-        F->fields.op_assert_scs.saved_end_subject = mb->end_subject;
-        mb->end_subject = P->fields.op_assert_scs.saved_end_subject;
-        mb->true_end_subject = mb->end_subject + P->fields.op_assert_scs.true_end_extra;
-        Feptr = P->fields.op_assert_scs.saved_eptr;
+        MATCH_FRAME_FIELD(F, op_assert_scs)->saved_end_subject = mb->end_subject;
+        mb->end_subject = MATCH_FRAME_FIELD(P, op_assert_scs)->saved_end_subject;
+        field_size = MATCH_FRAME_FIELD(P, op_assert_scs)->true_end_extra;
+        mb->true_end_subject = mb->end_subject + field_size;
+        Feptr = MATCH_FRAME_FIELD(P, op_assert_scs)->saved_eptr;
 
         RMATCH(Fecode + 1 + LINK_SIZE, RM39);
 
-        mb->end_subject = F->fields.op_assert_scs.saved_end_subject;
+        mb->end_subject = MATCH_FRAME_FIELD(F, op_assert_scs)->saved_end_subject;
         mb->true_end_subject = mb->end_subject;
         RRETURN(rrc);
         break;
@@ -7271,7 +7961,7 @@ NEW_FRAME:
         that environment script runs cause an error at compile time. */
 
       case OP_SCRIPT_RUN:
-        if (!PRIV(script_run)(P->eptr, Feptr, utf))
+        if (!PRIV(script_run)(match_cursor_single(P->eptr), match_cursor_single(Feptr), utf))
           RRETURN(MATCH_NOMATCH);
         break;
 
@@ -7289,7 +7979,8 @@ NEW_FRAME:
 
         if (Fcurrent_recurse == number)
         {
-          P = (heapframe *)((char *)N - frame_size);
+          P = match_frame_at(N, -(ptrdiff_t)frame_size, frame_size);
+        p_is_null = FALSE;
           Fecode = P->ecode + 1 + LINK_SIZE;
 
           if (*Fecode != OP_CREF)
@@ -7325,8 +8016,7 @@ NEW_FRAME:
 
       if (*Fecode == OP_KETRPOS)
       {
-        memcpy((char *)P + offsetof(heapframe, eptr), (char *)F + offsetof(heapframe, eptr),
-               frame_copy_size);
+        match_frame_copy(P, F, offsetof(heapframe, eptr), frame_copy_size);
         RRETURN(MATCH_KETRPOS);
       }
 
@@ -7337,7 +8027,7 @@ NEW_FRAME:
       of the pattern or restart from the preceding bracket, in the appropriate
       order. */
 
-      if (Fop != OP_KET && (P == NULL || Feptr != P->eptr))
+      if (Fop != OP_KET && (p_is_null || Feptr != P->eptr))
       {
         if (Fop == OP_KETRMIN)
         {
@@ -7515,7 +8205,7 @@ NEW_FRAME:
       }
       else
       {
-        PCRE2_SPTR lastptr = Feptr - 1;
+        MATCH_SPTR lastptr = Feptr - 1;
 #ifdef SUPPORT_UNICODE
         if (utf)
         {
@@ -7549,7 +8239,7 @@ NEW_FRAME:
       }
       else
       {
-        PCRE2_SPTR nextptr = Feptr + 1;
+        MATCH_SPTR nextptr = Feptr + 1;
 #ifdef SUPPORT_UNICODE
         if (utf)
         {
@@ -7588,7 +8278,8 @@ NEW_FRAME:
       pattern is successfully matched, we do not come back from RMATCH. */
 
     case OP_MARK:
-      Fmark = mb->nomatch_mark = Fecode + 2;
+      mb->nomatch_mark = Fecode + 2;
+      Fmark = mb->nomatch_mark;
       RMATCH(Fecode + PRIV(OP_lengths)[*Fecode] + Fecode[1], RM12);
 
       /* A return of MATCH_SKIP_ARG means that matching failed at SKIP with an
@@ -7598,7 +8289,7 @@ NEW_FRAME:
       position that corresponds to this mark. Otherwise, pass back the return
       code unaltered. */
 
-      if (rrc == MATCH_SKIP_ARG && PRIV(strcmp)(Fecode + 2, mb->verb_skip_ptr) == 0)
+      if (rrc == MATCH_SKIP_ARG && match_strcmp_view(Fecode + 2, mb->verb_skip_ptr) == 0)
       {
         mb->verb_skip_ptr = Feptr; // Pass back current position
         RRETURN(MATCH_SKIP);
@@ -7621,7 +8312,8 @@ NEW_FRAME:
       RRETURN(MATCH_COMMIT);
 
     case OP_COMMIT_ARG:
-      Fmark = mb->nomatch_mark = Fecode + 2;
+      mb->nomatch_mark = Fecode + 2;
+      Fmark = mb->nomatch_mark;
       RMATCH(Fecode + PRIV(OP_lengths)[*Fecode] + Fecode[1], RM36);
       if (rrc != MATCH_NOMATCH)
         RRETURN(rrc);
@@ -7636,7 +8328,8 @@ NEW_FRAME:
       RRETURN(MATCH_PRUNE);
 
     case OP_PRUNE_ARG:
-      Fmark = mb->nomatch_mark = Fecode + 2;
+      mb->nomatch_mark = Fecode + 2;
+      Fmark = mb->nomatch_mark;
       RMATCH(Fecode + PRIV(OP_lengths)[*Fecode] + Fecode[1], RM15);
       if (rrc != MATCH_NOMATCH)
         RRETURN(rrc);
@@ -7692,7 +8385,8 @@ NEW_FRAME:
       RRETURN(MATCH_THEN);
 
     case OP_THEN_ARG:
-      Fmark = mb->nomatch_mark = Fecode + 2;
+      mb->nomatch_mark = Fecode + 2;
+      Fmark = mb->nomatch_mark;
       RMATCH(Fecode + PRIV(OP_lengths)[*Fecode] + Fecode[1], RM19);
       if (rrc != MATCH_NOMATCH)
         RRETURN(rrc);
@@ -7735,7 +8429,7 @@ RETURN_SWITCH:
     mb->last_used_ptr = Feptr;
   if (Frdepth == 0)
     return rrc;                                     // Exit from the top level
-  F = (heapframe *)((char *)F - Fback_frame);       // Backtrack
+  F = match_frame_at(F, -(ptrdiff_t)Fback_frame, frame_size);       // Backtrack
   mb->cb->callout_flags |= PCRE2_CALLOUT_BACKTRACK; // Note for callouts
 
 #ifdef DEBUG_SHOW_RMATCH
@@ -7798,7 +8492,8 @@ Returns:          > 0 => success; value is the number of ovector pairs filled
 */
 
 PCRE2_EXP_DEFN int PCRE2_CALL_CONVENTION
-pcre2_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length, PCRE2_SIZE start_offset,
+pcre2_match(const pcre2_code *code, PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE subject,
+            PCRE2_SIZE length, PCRE2_SIZE start_offset,
             uint32_t options, pcre2_match_data *match_data, pcre2_match_context *mcontext)
 {
   int rc;
@@ -7813,8 +8508,8 @@ pcre2_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length, PCRE2
   BOOL startline;
 
 #if PCRE2_CODE_UNIT_WIDTH == 8
-  PCRE2_SPTR memchr_found_first_cu;
-  PCRE2_SPTR memchr_found_first_cu2;
+  MATCH_SPTR memchr_found_first_cu;
+  MATCH_SPTR memchr_found_first_cu2;
 #endif
 
   PCRE2_UCHAR first_cu = 0;
@@ -7823,14 +8518,15 @@ pcre2_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length, PCRE2
   PCRE2_UCHAR req_cu2 = 0;
 
   PCRE2_UCHAR null_str[1] = { 0xcd };
-  PCRE2_SPTR original_subject = subject;
-  PCRE2_SPTR bumpalong_limit;
-  PCRE2_SPTR end_subject;
-  PCRE2_SPTR true_end_subject;
-  PCRE2_SPTR start_match;
-  PCRE2_SPTR req_cu_ptr;
-  PCRE2_SPTR start_partial;
-  PCRE2_SPTR match_partial;
+  PCRE2_SPTR original_subject = match_original_subject(subject);
+  MATCH_SPTR subject_view;
+  MATCH_SPTR bumpalong_limit;
+  MATCH_SPTR end_subject;
+  MATCH_SPTR true_end_subject;
+  MATCH_SPTR start_match;
+  MATCH_SPTR req_cu_ptr;
+  MATCH_SPTR start_partial;
+  MATCH_SPTR match_partial;
 
   /* This flag is needed even when Unicode is not supported for convenience
   (it is used by the IS_NEWLINE macro). */
@@ -7845,6 +8541,7 @@ pcre2_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length, PCRE2
 
   PCRE2_SIZE frame_size;
   PCRE2_SIZE heapframes_size;
+  heapframe *heapframes;
 
   /* We need to have mb as a pointer to a match block, because the IS_NEWLINE
   macro is used below, and it expects NLBLOCK to be defined as a pointer. */
@@ -7867,17 +8564,19 @@ pcre2_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length, PCRE2
   if ((options & ~PUBLIC_MATCH_OPTIONS) != 0)
     return match_data->rc = PCRE2_ERROR_BADOPTION;
 
-  start_match = subject + start_offset;
-  req_cu_ptr = start_match - 1;
   if (length == PCRE2_ZERO_TERMINATED)
-  {
-    length = PRIV(strlen)(subject);
-  }
-
-  true_end_subject = end_subject = subject + length;
+    length = match_strlen(subject);
 
   if (start_offset > length)
     return match_data->rc = PCRE2_ERROR_BADOFFSET;
+
+  subject_view = match_cursor_raw(subject, length);
+  start_match = subject_view + start_offset;
+  start_match = match_cursor_rebase_view(subject_view, start_match, length);
+  req_cu_ptr = start_match - 1;
+  end_subject = subject_view + length;
+  true_end_subject = end_subject;
+
   if (mcontext != NULL && mcontext->offset_limit != PCRE2_UNSET &&
       mcontext->offset_limit > length)
     return match_data->rc = PCRE2_ERROR_BADOFFSETLIMITVALUE;
@@ -7943,11 +8642,11 @@ pcre2_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length, PCRE2
 
   if ((match_data->flags & PCRE2_MD_COPIED_SUBJECT) != 0)
   {
-    match_data->memctl.free((void *)match_data->subject, match_data->memctl.memory_data);
+    match_subject_free(match_data);
     match_data->flags &= ~PCRE2_MD_COPIED_SUBJECT;
   }
 
-  match_data->subject = NULL;
+  match_subject_clear(match_data);
   match_data->subject_length = 0;
 
   /* Zero the error offset in case the first code unit is invalid UTF. */
@@ -7996,10 +8695,10 @@ pcre2_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length, PCRE2
       start of matching. */
 
 #if PCRE2_CODE_UNIT_WIDTH != 32
-      for (unsigned int i = re->max_lookbehind; i > 0 && start_match > subject; i--)
+      for (unsigned int i = re->max_lookbehind; i > 0 && start_match > subject_view; i--)
       {
         start_match--;
-        while (start_match > subject &&
+        while (start_match > subject_view &&
 #if PCRE2_CODE_UNIT_WIDTH == 8
                (*start_match & 0xc0) == 0x80)
 #else /* 16-bit */
@@ -8016,16 +8715,16 @@ pcre2_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length, PCRE2
       if (start_offset >= re->max_lookbehind)
         start_match -= re->max_lookbehind;
       else
-        start_match = subject;
+        start_match = subject_view;
 #endif /* PCRE2_CODE_UNIT_WIDTH != 32 */
 
       /* Validate the relevant portion of the subject. Adjust the offset of an
       invalid code point to be an absolute offset in the whole string. */
 
-      rc = PRIV(valid_utf)(start_match, length - (start_match - subject), &(match_data->startchar));
+      rc = match_valid_utf_view(start_match, length - (start_match - subject_view), &(match_data->startchar));
       if (rc != 0)
       {
-        match_data->startchar += start_match - subject;
+        match_data->startchar += start_match - subject_view;
         return match_data->rc = rc;
       }
     }
@@ -8033,23 +8732,23 @@ pcre2_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length, PCRE2
 
     options &= ~PCRE2_COPY_MATCHED_SUBJECT;
 
-    rc = pcre2_jit_match(code, subject, length, start_offset, options, match_data, mcontext);
+    rc = match_jit_match(code, original_subject, length, start_offset, options, match_data, mcontext);
     /* JIT must be able to perform the match. */
     PCRE2_ASSERT(rc != PCRE2_ERROR_JIT_BADOPTION);
 
     match_data->options = original_options;
     if (rc >= 0 && (original_options & PCRE2_COPY_MATCHED_SUBJECT) != 0)
     {
-      match_data->subject =
-          match_data->memctl.malloc(CU2BYTES(length + 1), match_data->memctl.memory_data);
+      match_data->subject = match_subject_from_alloc(
+          match_data->memctl.malloc(CU2BYTES(length + 1), match_data->memctl.memory_data));
       if (match_data->subject == NULL)
       {
         match_data->subject_length = 0;
         return match_data->rc = PCRE2_ERROR_NOMEMORY;
       }
 
-      memcpy((void *)match_data->subject, subject, CU2BYTES(length));
-      ((PCRE2_UCHAR *)match_data->subject)[length] = 0;
+      match_subject_copy(match_data->subject, subject_view, CU2BYTES(length));
+      match_subject_terminate(match_data->subject, length);
 
       match_data->flags |= PCRE2_MD_COPIED_SUBJECT;
     }
@@ -8072,7 +8771,7 @@ pcre2_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length, PCRE2
   start of the subject. A UTF check when there is a non-zero offset may change
   this. */
 
-  mb->check_subject = subject;
+  mb->check_subject = subject_view;
 
   /* Check the validity of UTF subject strings. The check happens only when
   PCRE2_NO_CHECK_UTF is unset.
@@ -8152,7 +8851,7 @@ pcre2_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length, PCRE2
     if (start_offset >= re->max_lookbehind)
       mb->check_subject -= re->max_lookbehind;
     else
-      mb->check_subject = subject;
+      mb->check_subject = subject_view;
 #endif /* PCRE2_CODE_UNIT_WIDTH != 32 */
 
     /* Validate the relevant portion of the subject. There's a loop in case we
@@ -8161,7 +8860,7 @@ pcre2_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length, PCRE2
 
     for (;;)
     {
-      rc = PRIV(valid_utf)(mb->check_subject, length - (mb->check_subject - subject),
+      rc = match_valid_utf_view(mb->check_subject, length - (mb->check_subject - subject_view),
                            &(match_data->startchar));
 
       if (rc == 0)
@@ -8172,10 +8871,10 @@ pcre2_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length, PCRE2
       stop before the bad code unit, and set the options to "not end of line".
       Otherwise return the error. */
 
-      match_data->startchar += mb->check_subject - subject;
+      match_data->startchar += mb->check_subject - subject_view;
       if (!allow_invalid || rc > 0)
         return match_data->rc = rc;
-      end_subject = subject + match_data->startchar;
+      end_subject = subject_view + match_data->startchar;
 
       /* If the end precedes start_match, it means there is invalid UTF in the
       extra code units we reversed over because of a lookbehind. Advance past the
@@ -8220,14 +8919,15 @@ pcre2_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length, PCRE2
   firstline = !anchored && (re->overall_options & PCRE2_FIRSTLINE) != 0;
   startline = (re->flags & PCRE2_STARTLINE) != 0;
   bumpalong_limit =
-      (mcontext->offset_limit == PCRE2_UNSET) ? true_end_subject : subject + mcontext->offset_limit;
+      (mcontext->offset_limit == PCRE2_UNSET) ? true_end_subject
+                                              : subject_view + mcontext->offset_limit;
 
   /* Initialize and set up the fixed fields in the callout block, with a pointer
   in the match block. */
 
-  mb->cb = &cb;
+  match_callout_set_block(mb, &cb);
   cb.version = 2;
-  cb.subject = subject;
+  cb.subject = original_subject;
   cb.subject_length = length;
   cb.callout_flags = 0;
 
@@ -8237,7 +8937,7 @@ pcre2_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length, PCRE2
   mb->callout = mcontext->callout;
   mb->callout_data = mcontext->callout_data;
 
-  mb->start_subject = subject;
+  mb->start_subject = subject_view;
   mb->start_offset = start_offset;
   mb->end_subject = end_subject;
   mb->true_end_subject = true_end_subject;
@@ -8247,15 +8947,19 @@ pcre2_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length, PCRE2
   mb->allowlookaroundbsk = (re->extra_options & PCRE2_EXTRA_ALLOW_LOOKAROUND_BSK) != 0;
   mb->poptions = re->overall_options; // Pattern options
   mb->ignore_skip_arg = 0;
-  mb->mark = mb->nomatch_mark = NULL; // In case never set
+  mb->nomatch_mark = NULL;            // In case never set
+  mb->mark = mb->nomatch_mark;
 
   /* The name table is needed for finding all the numbers associated with a
   given name, for condition testing. The code follows the name table. */
 
-  mb->name_table = (PCRE2_SPTR)((const uint8_t *)re + sizeof(pcre2_real_code));
+  mb->name_table = match_code_sptr(
+      code, sizeof(pcre2_real_code),
+      (re->code_start - sizeof(pcre2_real_code)) / sizeof(PCRE2_UCHAR));
   mb->name_count = re->name_count;
   mb->name_entry_size = re->name_entry_size;
-  mb->start_code = (PCRE2_SPTR)((const uint8_t *)re + re->code_start);
+  mb->start_code = match_code_sptr(
+      code, re->code_start, (re->blocksize - re->code_start) / sizeof(PCRE2_UCHAR));
 
   /* Process the \R and newline settings. */
 
@@ -8349,9 +9053,9 @@ pcre2_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length, PCRE2
 
   if (match_data->heapframes_size < heapframes_size)
   {
-    match_data->memctl.free(match_data->heapframes, match_data->memctl.memory_data);
-    match_data->heapframes =
-        match_data->memctl.malloc(heapframes_size, match_data->memctl.memory_data);
+    match_frame_free(match_data);
+    match_data->heapframes = match_frame_raw_alloc(
+        match_data->memctl.malloc(heapframes_size, match_data->memctl.memory_data));
     if (match_data->heapframes == NULL)
     {
       match_data->heapframes_size = 0;
@@ -8361,17 +9065,21 @@ pcre2_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length, PCRE2
     match_data->heapframes_size = heapframes_size;
   }
 
+  if (match_data->heapframes == NULL)
+    return match_data->rc = PCRE2_ERROR_NOMEMORY;
+  heapframes = match_data->heapframes;
+
   /* Write to the ovector within the first frame to mark every capture unset and
   to avoid uninitialized memory read errors when it is copied to a new frame. */
 
-  memset((char *)(match_data->heapframes) + offsetof(heapframe, ovector), 0xff,
-         frame_size - offsetof(heapframe, ovector));
+  match_frame_clear_ovector(heapframes, offsetof(heapframe, ovector),
+                           frame_size - offsetof(heapframe, ovector));
 
   /* Pointers to the individual character tables */
 
-  mb->lcc = re->tables + lcc_offset;
-  mb->fcc = re->tables + fcc_offset;
-  mb->ctypes = re->tables + ctypes_offset;
+  mb->lcc = match_code_tables(code) + lcc_offset;
+  mb->fcc = match_code_tables(code) + fcc_offset;
+  mb->ctypes = match_code_tables(code) + ctypes_offset;
 
   /* Set up the first code unit to match, if available. If there's no first code
   unit there may be a bitmap of possible first characters. */
@@ -8428,7 +9136,8 @@ pcre2_match(const pcre2_code *code, PCRE2_SPTR subject, PCRE2_SIZE length, PCRE2
 FRAGMENT_RESTART:
 #endif
 
-  start_partial = match_partial = NULL;
+  match_partial = NULL;
+  start_partial = match_partial;
   mb->hitend = FALSE;
 
 #if PCRE2_CODE_UNIT_WIDTH == 8
@@ -8438,7 +9147,7 @@ FRAGMENT_RESTART:
 
   for (;;)
   {
-    PCRE2_SPTR new_start_match;
+    MATCH_SPTR new_start_match;
 
     /* ----------------- Start of match optimizations ---------------- */
 
@@ -8457,7 +9166,7 @@ FRAGMENT_RESTART:
 
       if (firstline)
       {
-        PCRE2_SPTR t = start_match;
+        MATCH_SPTR t = start_match;
 #ifdef SUPPORT_UNICODE
         if (utf)
         {
@@ -8529,8 +9238,8 @@ FRAGMENT_RESTART:
             make a huge difference when the strings are very long and only one
             case is actually present. */
 
-            PCRE2_SPTR pp1 = NULL;
-            PCRE2_SPTR pp2 = NULL;
+            MATCH_SPTR pp1 = NULL;
+            MATCH_SPTR pp2 = NULL;
             PCRE2_SIZE searchlength = end_subject - start_match;
 
             /* If we haven't got a previously found position for first_cu, or if
@@ -8539,7 +9248,7 @@ FRAGMENT_RESTART:
 
             if (memchr_found_first_cu == NULL || start_match > memchr_found_first_cu)
             {
-              pp1 = memchr(start_match, first_cu, searchlength);
+              pp1 = match_memchr(start_match, first_cu, searchlength);
               memchr_found_first_cu = (pp1 == NULL) ? end_subject : pp1;
             }
 
@@ -8553,7 +9262,7 @@ FRAGMENT_RESTART:
 
             if (memchr_found_first_cu2 == NULL || start_match > memchr_found_first_cu2)
             {
-              pp2 = memchr(start_match, first_cu2, searchlength);
+              pp2 = match_memchr(start_match, first_cu2, searchlength);
               memchr_found_first_cu2 = (pp2 == NULL) ? end_subject : pp2;
             }
 
@@ -8581,7 +9290,7 @@ FRAGMENT_RESTART:
             while (start_match < end_subject && *start_match != first_cu)
               start_match++;
 #else
-            start_match = memchr(start_match, first_cu, end_subject - start_match);
+            start_match = match_memchr(start_match, first_cu, end_subject - start_match);
             if (start_match == NULL)
               start_match = end_subject;
 #endif
@@ -8674,7 +9383,7 @@ FRAGMENT_RESTART:
 
       if (mb->partial == 0)
       {
-        PCRE2_SPTR p;
+        MATCH_SPTR p;
 
         /* The minimum matching length is a lower bound; no string of that length
         may actually match the pattern. Although the value is, strictly, in
@@ -8729,11 +9438,11 @@ FRAGMENT_RESTART:
                 }
               }
 #else  /* 8-bit code units */
-              PCRE2_SPTR pp = p;
-              p = memchr(pp, req_cu, end_subject - pp);
+              MATCH_SPTR pp = p;
+              p = match_memchr(pp, req_cu, end_subject - pp);
               if (p == NULL)
               {
-                p = memchr(pp, req_cu2, end_subject - pp);
+                p = match_memchr(pp, req_cu2, end_subject - pp);
                 if (p == NULL)
                   p = end_subject;
               }
@@ -8755,7 +9464,7 @@ FRAGMENT_RESTART:
               }
 
 #else /* 8-bit code units */
-              p = memchr(p, req_cu, end_subject - p);
+              p = match_memchr(p, req_cu, end_subject - p);
               if (p == NULL)
                 p = end_subject;
 #endif
@@ -8840,7 +9549,7 @@ FRAGMENT_RESTART:
       greater than the match we have just done, treat it as NOMATCH. */
 
     case MATCH_SKIP:
-      if (mb->verb_skip_ptr > start_match)
+      if (mb->verb_skip_ptr != NULL && mb->verb_skip_ptr > start_match)
       {
         new_start_match = mb->verb_skip_ptr;
         break;
@@ -8894,7 +9603,7 @@ FRAGMENT_RESTART:
 
     /* Advance to new matching position */
 
-    start_match = new_start_match;
+    start_match = match_cursor_rebase_view(subject_view, new_start_match, length);
 
     /* Break the loop if the pattern is anchored or if we have passed the end of
     the subject. */
@@ -8909,7 +9618,7 @@ FRAGMENT_RESTART:
     this stage, but a failed *SKIP can cause a return at the same point, which is
     why the first test exists. */
 
-    if (start_match > subject + start_offset && start_match[-1] == CHAR_CR &&
+    if (start_match > subject_view + start_offset && start_match[-1] == CHAR_CR &&
         start_match < end_subject && *start_match == CHAR_NL &&
         (re->flags & PCRE2_HASCRORLF) == 0 &&
         (mb->nltype == NLTYPE_ANY || mb->nltype == NLTYPE_ANYCRLF || mb->nllen == 2))
@@ -8973,13 +9682,14 @@ ENDLOOP:
       /* Check the rest of the subject */
 
       mb->check_subject = start_match;
-      rc = PRIV(valid_utf)(start_match, length - (start_match - subject), &(match_data->startchar));
+      rc = match_valid_utf_view(start_match, length - (start_match - subject_view), &(match_data->startchar));
 
       /* The rest of the subject is valid UTF. */
 
       if (rc == 0)
       {
-        mb->end_subject = end_subject = true_end_subject;
+        end_subject = true_end_subject;
+        mb->end_subject = end_subject;
         fragment_options = PCRE2_NOTBOL;
         goto FRAGMENT_RESTART;
       }
@@ -8989,7 +9699,8 @@ ENDLOOP:
 
       else if (rc < 0)
       {
-        mb->end_subject = end_subject = start_match + match_data->startchar;
+        end_subject = start_match + match_data->startchar;
+        mb->end_subject = end_subject;
         if (end_subject > start_match)
         {
           fragment_options = PCRE2_NOTBOL | PCRE2_NOTEOL;
@@ -9003,7 +9714,7 @@ ENDLOOP:
   /* Fill in fields that are always returned in the match data. */
 
   match_data->code = re;
-  match_data->mark = mb->mark;
+  match_data->mark = match_cursor_single(mb->mark);
   match_data->matchedby = PCRE2_MATCHEDBY_INTERPRETER;
   match_data->options = original_options;
 
@@ -9019,14 +9730,14 @@ ENDLOOP:
                          : (int)mb->end_offset_top / 2 + 1;
     match_data->subject_length = length;
     match_data->start_offset = start_offset;
-    match_data->startchar = start_match - subject;
-    match_data->leftchar = mb->start_used_ptr - subject;
+    match_data->startchar = start_match - subject_view;
+    match_data->leftchar = mb->start_used_ptr - subject_view;
     match_data->rightchar =
-        ((mb->last_used_ptr > mb->end_match_ptr) ? mb->last_used_ptr : mb->end_match_ptr) - subject;
+        ((mb->last_used_ptr > mb->end_match_ptr) ? mb->last_used_ptr : mb->end_match_ptr) - subject_view;
     if ((options & PCRE2_COPY_MATCHED_SUBJECT) != 0)
     {
-      match_data->subject =
-          match_data->memctl.malloc(CU2BYTES(length + 1), match_data->memctl.memory_data);
+      match_data->subject = match_subject_from_alloc(
+          match_data->memctl.malloc(CU2BYTES(length + 1), match_data->memctl.memory_data));
       if (match_data->subject == NULL)
       {
         match_data->subject_length = 0;
@@ -9035,8 +9746,8 @@ ENDLOOP:
 
       /* PCRE2 does not require the copied subject to be zero-terminated. However,
       it is exposed to clients through pcre2_get_subject, who might appreciate this. */
-      memcpy((void *)match_data->subject, subject, CU2BYTES(length));
-      ((PCRE2_UCHAR *)match_data->subject)[length] = 0;
+      match_subject_copy(match_data->subject, subject_view, CU2BYTES(length));
+      match_subject_terminate(match_data->subject, length);
 
       match_data->flags |= PCRE2_MD_COPIED_SUBJECT;
     }
@@ -9052,7 +9763,7 @@ ENDLOOP:
   overall match attempt has failed at all permitted starting positions. Any mark
   data is in the nomatch_mark field. */
 
-  match_data->mark = mb->nomatch_mark;
+  match_data->mark = match_cursor_single(mb->nomatch_mark);
 
   /* For anything other than nomatch or partial match, just return the code.
   PCRE2_ERROR_NOMATCH can come only from a callout, which ends the match
@@ -9068,14 +9779,16 @@ ENDLOOP:
 
   else if (rc != PCRE2_ERROR_NOMATCH && match_partial != NULL)
   {
+    if (start_partial == NULL)
+      return PCRE2_ERROR_INTERNAL;
     match_data->subject = original_subject;
     match_data->subject_length = length;
     match_data->start_offset = start_offset;
-    match_data->ovector[0] = match_partial - subject;
-    match_data->ovector[1] = end_subject - subject;
-    match_data->startchar = match_partial - subject;
-    match_data->leftchar = start_partial - subject;
-    match_data->rightchar = end_subject - subject;
+    match_data->ovector[0] = match_partial - subject_view;
+    match_data->ovector[1] = end_subject - subject_view;
+    match_data->startchar = match_partial - subject_view;
+    match_data->leftchar = start_partial - subject_view;
+    match_data->rightchar = end_subject - subject_view;
     match_data->rc = PCRE2_ERROR_PARTIAL;
   }
 
@@ -9097,5 +9810,6 @@ ENDLOOP:
 #undef NLBLOCK /* Block containing newline information */
 #undef PSSTART /* Field containing processed string start */
 #undef PSEND   /* Field containing processed string end */
+#undef PCRE2_MATCH_SAFE_C
 
 /* End of pcre2_match.c */

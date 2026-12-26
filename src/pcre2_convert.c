@@ -41,6 +41,177 @@ POSSIBILITY OF SUCH DAMAGE.
 
 #include "pcre2_internal.h"
 
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+extern const uint8_t PRIV(default_tables)[TABLES_LENGTH];
+typedef PCRE2_SPTR CONVERT_LOCAL_SPTR_VIEW __bidi_indexable;
+typedef PCRE2_SPTR CONVERT_LOCAL_SPTR_RAW __unsafe_indexable;
+typedef PCRE2_UCHAR *CONVERT_LOCAL_U8_VIEW __bidi_indexable;
+typedef PCRE2_UCHAR *CONVERT_LOCAL_U8_SINGLE __single;
+typedef const uint8_t *CONVERT_LOCAL_BYTE_VIEW __bidi_indexable;
+typedef const uint8_t *CONVERT_LOCAL_C8_VIEW __bidi_indexable;
+typedef void *CONVERT_LOCAL_VOID_SINGLE __single;
+typedef pcre2_memctl *CONVERT_LOCAL_MEMCTL_SINGLE __single;
+typedef char *CONVERT_LOCAL_UNSAFE_CHAR __unsafe_indexable;
+typedef const char *CONVERT_LOCAL_UNSAFE_CCHAR __unsafe_indexable;
+#  define CONVERT_LOCAL_UNSAFE __unsafe
+#  define CONVERT_LOCAL_NULLABLE _Nullable
+#else
+typedef PCRE2_SPTR CONVERT_LOCAL_SPTR_VIEW;
+typedef PCRE2_SPTR CONVERT_LOCAL_SPTR_RAW;
+typedef PCRE2_UCHAR *CONVERT_LOCAL_U8_VIEW;
+typedef PCRE2_UCHAR *CONVERT_LOCAL_U8_SINGLE;
+typedef const uint8_t *CONVERT_LOCAL_BYTE_VIEW;
+typedef const uint8_t *CONVERT_LOCAL_C8_VIEW;
+typedef void *CONVERT_LOCAL_VOID_SINGLE;
+typedef pcre2_memctl *CONVERT_LOCAL_MEMCTL_SINGLE;
+typedef char *CONVERT_LOCAL_UNSAFE_CHAR;
+typedef const char *CONVERT_LOCAL_UNSAFE_CCHAR;
+#  define CONVERT_LOCAL_UNSAFE
+#  define CONVERT_LOCAL_NULLABLE
+#endif
+
+/* The public converter accepts an unsafe-indexable pattern because its length
+may be PCRE2_ZERO_TERMINATED.  Forge its bounded view only after resolution. */
+static CONVERT_LOCAL_SPTR_VIEW
+convert_sptr_view(PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE p, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  CONVERT_LOCAL_UNSAFE {
+    return __unsafe_forge_bidi_indexable(PCRE2_SPTR, p, length * sizeof(*p));
+  }
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+static PCRE2_SIZE
+convert_strlen(PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE str)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  CONVERT_LOCAL_SPTR_RAW p;
+  CONVERT_LOCAL_SPTR_RAW start;
+  CONVERT_LOCAL_UNSAFE {
+    p = str;
+    start = p;
+    while (*p != 0)
+      p++;
+    return (PCRE2_SIZE)(p - start);
+  }
+#else
+  return PRIV(strlen)(str);
+#endif
+}
+
+CONVERT_LOCAL_UNSAFE static CONVERT_LOCAL_C8_VIEW
+convert_c8_view(const uint8_t *p, size_t length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(const uint8_t *, p, length);
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+CONVERT_LOCAL_UNSAFE static CONVERT_LOCAL_U8_VIEW
+convert_u8_view(PCRE2_UCHAR *CONVERT_LOCAL_NULLABLE p, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_bidi_indexable(PCRE2_UCHAR *, p, length * sizeof(*p));
+#else
+  (void)length;
+  return p;
+#endif
+}
+
+CONVERT_LOCAL_UNSAFE static PCRE2_SPTR
+convert_sptr_single(CONVERT_LOCAL_SPTR_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_SPTR, p);
+#else
+  return p;
+#endif
+}
+
+CONVERT_LOCAL_UNSAFE static PCRE2_UCHAR *
+convert_u8_single(CONVERT_LOCAL_U8_VIEW p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(PCRE2_UCHAR *, p);
+#else
+  return p;
+#endif
+}
+
+CONVERT_LOCAL_UNSAFE static PCRE2_SPTR
+convert_u8_end_single(PCRE2_UCHAR *p, PCRE2_SIZE length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  CONVERT_LOCAL_U8_VIEW base = convert_u8_view(p, length);
+  return __unsafe_forge_single(PCRE2_SPTR, base + length);
+#else
+  return (PCRE2_SPTR)(p + length);
+#endif
+}
+
+CONVERT_LOCAL_UNSAFE static CONVERT_LOCAL_VOID_SINGLE
+convert_allocation(void *p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(void *, p);
+#else
+  return p;
+#endif
+}
+
+CONVERT_LOCAL_UNSAFE static CONVERT_LOCAL_MEMCTL_SINGLE
+convert_memctl_from_context(const pcre2_convert_context *ccontext)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(pcre2_memctl *, ccontext);
+#else
+  return (pcre2_memctl *)ccontext;
+#endif
+}
+
+CONVERT_LOCAL_UNSAFE static CONVERT_LOCAL_U8_VIEW
+convert_allocation_data(CONVERT_LOCAL_VOID_SINGLE allocation, size_t length)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  CONVERT_LOCAL_UNSAFE_CHAR p = (CONVERT_LOCAL_UNSAFE_CHAR)allocation;
+  p += sizeof(pcre2_memctl);
+  return __unsafe_forge_bidi_indexable(PCRE2_UCHAR *, p,
+                                       length - sizeof(pcre2_memctl));
+#else
+  (void)length;
+  return (PCRE2_UCHAR *)((char *)allocation + sizeof(pcre2_memctl));
+#endif
+}
+
+CONVERT_LOCAL_UNSAFE static CONVERT_LOCAL_MEMCTL_SINGLE
+convert_memctl_before(const void *p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  CONVERT_LOCAL_UNSAFE_CHAR q = (CONVERT_LOCAL_UNSAFE_CHAR)p;
+  q -= sizeof(pcre2_memctl);
+  return __unsafe_forge_single(pcre2_memctl *, q);
+#else
+  return (pcre2_memctl *)((char *)p - sizeof(pcre2_memctl));
+#endif
+}
+
+CONVERT_LOCAL_UNSAFE static void *
+convert_memctl_void(CONVERT_LOCAL_MEMCTL_SINGLE p)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  return __unsafe_forge_single(void *, p);
+#else
+  return p;
+#endif
+}
+
 
 
 #define TYPE_OPTIONS (PCRE2_CONVERT_GLOB | PCRE2_CONVERT_POSIX_BASIC | PCRE2_CONVERT_POSIX_EXTENDED)
@@ -162,14 +333,15 @@ Returns:         0 => success
 */
 
 static int
-convert_posix(uint32_t pattype, PCRE2_SPTR pattern, PCRE2_SIZE plength, BOOL utf,
-              PCRE2_UCHAR *use_buffer, PCRE2_SIZE use_length, PCRE2_SIZE *bufflenptr, BOOL dummyrun,
+convert_posix(uint32_t pattype, CONVERT_LOCAL_SPTR_VIEW pattern, PCRE2_SIZE plength, BOOL utf,
+              PCRE2_UCHAR *use_buffer_single, PCRE2_SIZE use_length, PCRE2_SIZE *bufflenptr, BOOL dummyrun,
               pcre2_convert_context *ccontext)
 {
-  PCRE2_SPTR posix = pattern;
-  PCRE2_UCHAR *p = use_buffer;
-  PCRE2_UCHAR *pp = p;
-  PCRE2_UCHAR *endp = p + use_length - 1; // Allow for trailing zero
+  CONVERT_LOCAL_SPTR_VIEW posix = pattern;
+  CONVERT_LOCAL_U8_VIEW p = convert_u8_view(use_buffer_single, use_length);
+  CONVERT_LOCAL_U8_VIEW use_buffer = p;
+  CONVERT_LOCAL_U8_VIEW pp = p;
+  CONVERT_LOCAL_U8_VIEW endp = p + use_length - 1; // Allow for trailing zero
   PCRE2_SIZE convlength = 0;
   uint32_t bracount = 0;
   uint32_t posix_state = POSIX_START_REGEX;
@@ -436,6 +608,24 @@ typedef struct pcre2_output_context {
   uint8_t out_str[8];     // string copied to the output
 } pcre2_output_context;
 
+CONVERT_LOCAL_UNSAFE static PCRE2_SIZE
+convert_output_remaining(const pcre2_output_context *out)
+{
+#if defined(__SAFE_C__) && !defined(__INTELLISENSE__)
+  CONVERT_LOCAL_UNSAFE_CHAR p = (CONVERT_LOCAL_UNSAFE_CHAR)out->output;
+  CONVERT_LOCAL_UNSAFE_CCHAR e = (CONVERT_LOCAL_UNSAFE_CCHAR)out->output_end;
+  return (PCRE2_SIZE)(e - p) / sizeof(PCRE2_UCHAR);
+#else
+  return out->output_end - out->output;
+#endif
+}
+
+CONVERT_LOCAL_UNSAFE static void
+convert_store_output(pcre2_output_context *out, CONVERT_LOCAL_U8_VIEW p)
+{
+  out->output = convert_u8_single(p);
+}
+
 
 /* Write a character into the output.
 
@@ -447,10 +637,13 @@ Arguments:
 static void
 convert_glob_write(pcre2_output_context *out, PCRE2_UCHAR chr)
 {
+  PCRE2_SIZE remaining = convert_output_remaining(out);
+  CONVERT_LOCAL_U8_VIEW output = convert_u8_view(out->output, remaining);
   out->output_size++;
 
-  if (out->output < out->output_end)
-    *out->output++ = chr;
+  if (remaining != 0)
+    *output++ = chr;
+  convert_store_output(out, output);
 }
 
 
@@ -465,19 +658,22 @@ static void
 convert_glob_write_str(pcre2_output_context *out, PCRE2_SIZE length)
 {
   uint8_t *out_str = out->out_str;
-  PCRE2_UCHAR *output = out->output;
-  PCRE2_SPTR output_end = out->output_end;
+  PCRE2_SIZE remaining = convert_output_remaining(out);
+  CONVERT_LOCAL_U8_VIEW output = convert_u8_view(out->output, remaining);
   PCRE2_SIZE output_size = out->output_size;
 
   do
   {
     output_size++;
 
-    if (output < output_end)
+    if (remaining != 0)
+    {
       *output++ = *out_str++;
+      remaining--;
+    }
   } while (--length != 0);
 
-  out->output = output;
+  convert_store_output(out, output);
   out->output_size = output_size;
 }
 
@@ -533,10 +729,10 @@ Returns:  >0 => class index
 */
 
 static int
-convert_glob_parse_class(PCRE2_SPTR *from, PCRE2_SPTR pattern_end, pcre2_output_context *out)
+convert_glob_parse_class(CONVERT_LOCAL_SPTR_VIEW *from, CONVERT_LOCAL_SPTR_VIEW pattern_end, pcre2_output_context *out)
 {
-  PCRE2_SPTR start = *from + 1;
-  PCRE2_SPTR pattern = start;
+  CONVERT_LOCAL_SPTR_VIEW start = *from + 1;
+  CONVERT_LOCAL_SPTR_VIEW pattern = start;
   PCRE2_UCHAR c;
 
   while (TRUE)
@@ -602,7 +798,7 @@ Returns:   !0 => character is found in the class
 static BOOL
 convert_glob_char_in_class(int class_index, PCRE2_UCHAR c)
 {
-  const uint8_t *cbits = PRIV(default_tables) + cbits_offset;
+  CONVERT_LOCAL_C8_VIEW cbits = convert_c8_view(PRIV(default_tables), TABLES_LENGTH) + cbits_offset;
 
 #if PCRE2_CODE_UNIT_WIDTH != 8
   if (c > 0xff)
@@ -698,13 +894,13 @@ Returns:         0 => success
 */
 
 static int
-convert_glob_parse_range(PCRE2_SPTR *from, PCRE2_SPTR pattern_end, pcre2_output_context *out,
+convert_glob_parse_range(CONVERT_LOCAL_SPTR_VIEW *from, CONVERT_LOCAL_SPTR_VIEW pattern_end, pcre2_output_context *out,
                          BOOL utf, PCRE2_UCHAR separator, BOOL with_escape, PCRE2_UCHAR escape,
                          BOOL no_wildsep)
 {
   BOOL is_negative = FALSE;
   BOOL separator_seen = FALSE;
-  PCRE2_SPTR pattern = *from;
+  CONVERT_LOCAL_SPTR_VIEW pattern = *from;
 
   (void)utf; // Avoid compiler warning.
 
@@ -764,7 +960,7 @@ convert_glob_parse_range(PCRE2_SPTR *from, PCRE2_SPTR pattern_end, pcre2_output_
 
   while (pattern < pattern_end)
   {
-    PCRE2_SPTR char_start = pattern;
+    CONVERT_LOCAL_SPTR_VIEW char_start = pattern;
     uint32_t c;
     GETCHARINCTEST(c, pattern);
 
@@ -913,13 +1109,13 @@ Returns:         0 => success
 */
 
 static int
-convert_glob(uint32_t options, PCRE2_SPTR pattern, PCRE2_SIZE plength, BOOL utf,
+convert_glob(uint32_t options, CONVERT_LOCAL_SPTR_VIEW pattern, PCRE2_SIZE plength, BOOL utf,
              PCRE2_UCHAR *use_buffer, PCRE2_SIZE use_length, PCRE2_SIZE *bufflenptr, BOOL dummyrun,
              pcre2_convert_context *ccontext)
 {
   pcre2_output_context out;
-  PCRE2_SPTR pattern_start = pattern;
-  PCRE2_SPTR pattern_end = pattern + plength;
+  CONVERT_LOCAL_SPTR_VIEW pattern_start = pattern;
+  CONVERT_LOCAL_SPTR_VIEW pattern_end = pattern + plength;
   PCRE2_UCHAR separator = ccontext->glob_separator;
   PCRE2_UCHAR escape = ccontext->glob_escape;
   BOOL no_wildsep = (options & PCRE2_CONVERT_GLOB_NO_WILD_SEPARATOR) != 0;
@@ -944,7 +1140,7 @@ convert_glob(uint32_t options, PCRE2_SPTR pattern, PCRE2_SIZE plength, BOOL utf,
 
   /* Initialize default for error offset as end of input. */
   out.output = use_buffer;
-  out.output_end = use_buffer + use_length;
+  out.output_end = convert_u8_end_single(use_buffer, use_length);
   out.output_size = 0;
 
   out.out_str[0] = CHAR_LEFT_PARENTHESIS;
@@ -1188,7 +1384,7 @@ Returns:      0 for success, else an error code (+ve or -ve)
 */
 
 PCRE2_EXP_DEFN int PCRE2_CALL_CONVENTION
-pcre2_pattern_convert(PCRE2_SPTR pattern, PCRE2_SIZE plength, uint32_t options,
+pcre2_pattern_convert(PCRE2_SPTR PCRE2_UNSAFE_INDEXABLE pattern, PCRE2_SIZE plength, uint32_t options,
                       PCRE2_UCHAR **buffptr, PCRE2_SIZE *bufflenptr,
                       pcre2_convert_context *ccontext)
 {
@@ -1196,6 +1392,7 @@ pcre2_pattern_convert(PCRE2_SPTR pattern, PCRE2_SIZE plength, uint32_t options,
   PCRE2_UCHAR dummy_buffer[DUMMY_BUFFER_SIZE];
   PCRE2_UCHAR *use_buffer = dummy_buffer;
   PCRE2_SIZE use_length = DUMMY_BUFFER_SIZE;
+  CONVERT_LOCAL_SPTR_VIEW pattern_view;
   BOOL utf = (options & PCRE2_CONVERT_UTF) != 0;
   uint32_t pattype = options & TYPE_OPTIONS;
 
@@ -1218,7 +1415,8 @@ pcre2_pattern_convert(PCRE2_SPTR pattern, PCRE2_SIZE plength, uint32_t options,
   }
 
   if (plength == PCRE2_ZERO_TERMINATED)
-    plength = PRIV(strlen)(pattern);
+    plength = convert_strlen(pattern);
+  pattern_view = convert_sptr_view(pattern, plength);
   if (ccontext == NULL)
     ccontext = (pcre2_convert_context *)(&PRIV(default_convert_context));
 
@@ -1234,7 +1432,7 @@ pcre2_pattern_convert(PCRE2_SPTR pattern, PCRE2_SIZE plength, uint32_t options,
   if (utf && (options & PCRE2_CONVERT_NO_UTF_CHECK) == 0)
   {
     PCRE2_SIZE erroroffset;
-    int rc = PRIV(valid_utf)(pattern, plength, &erroroffset);
+    int rc = PRIV(valid_utf)(pattern_view, plength, &erroroffset);
     if (rc != 0)
     {
       *bufflenptr = erroroffset;
@@ -1263,13 +1461,13 @@ pcre2_pattern_convert(PCRE2_SPTR pattern, PCRE2_SIZE plength, uint32_t options,
     switch (pattype)
     {
     case PCRE2_CONVERT_GLOB:
-      rc = convert_glob(options & ~PCRE2_CONVERT_GLOB, pattern, plength, utf, use_buffer,
+      rc = convert_glob(options & ~PCRE2_CONVERT_GLOB, pattern_view, plength, utf, use_buffer,
                         use_length, bufflenptr, dummyrun, ccontext);
       break;
 
     case PCRE2_CONVERT_POSIX_BASIC:
     case PCRE2_CONVERT_POSIX_EXTENDED:
-      rc = convert_posix(pattype, pattern, plength, utf, use_buffer, use_length, bufflenptr,
+      rc = convert_posix(pattype, pattern_view, plength, utf, use_buffer, use_length, bufflenptr,
                          dummyrun, ccontext);
       break;
 
@@ -1290,16 +1488,23 @@ pcre2_pattern_convert(PCRE2_SPTR pattern, PCRE2_SIZE plength, uint32_t options,
     /* Allocate memory for the buffer, with hidden space for an allocator at
     the start. The next time round the loop runs the conversion for real. */
 
-    PCRE2_UCHAR *allocated;
-    if (*bufflenptr > ((PCRE2_SIZE_MAX - sizeof(pcre2_memctl)) / CU2BYTES(1)) - 1 ||
-        (allocated = PRIV(memctl_malloc)(sizeof(pcre2_memctl) + CU2BYTES(*bufflenptr + 1),
-                                         (pcre2_memctl *)ccontext)) == NULL)
+    if (*bufflenptr > ((PCRE2_SIZE_MAX - sizeof(pcre2_memctl)) / CU2BYTES(1)) - 1)
     {
       *bufflenptr = 0; // Error offset
       return PCRE2_ERROR_NOMEMORY;
     }
 
-    *buffptr = (PCRE2_UCHAR *)(((char *)allocated) + sizeof(pcre2_memctl));
+    size_t allocation_size = sizeof(pcre2_memctl) + CU2BYTES(*bufflenptr + 1);
+    CONVERT_LOCAL_VOID_SINGLE allocated = convert_allocation(
+        PRIV(memctl_malloc)(allocation_size, convert_memctl_from_context(ccontext)));
+    if (allocated == NULL)
+    {
+      *bufflenptr = 0; // Error offset
+      return PCRE2_ERROR_NOMEMORY;
+    }
+
+    CONVERT_LOCAL_U8_VIEW allocation_data = convert_allocation_data(allocated, allocation_size);
+    *buffptr = convert_u8_single(allocation_data);
 
     use_buffer = *buffptr;
     use_length = *bufflenptr + 1;
@@ -1329,8 +1534,8 @@ pcre2_converted_pattern_free(PCRE2_UCHAR *converted)
 {
   if (converted != NULL)
   {
-    pcre2_memctl *memctl = (pcre2_memctl *)((char *)converted - sizeof(pcre2_memctl));
-    memctl->free(memctl, memctl->memory_data);
+    CONVERT_LOCAL_MEMCTL_SINGLE memctl = convert_memctl_before(converted);
+    memctl->free(convert_memctl_void(memctl), memctl->memory_data);
   }
 }
 
